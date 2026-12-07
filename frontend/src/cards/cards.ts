@@ -149,10 +149,10 @@ export class PaceCard extends PaydayCard {
   protected renderContent() {
     const s = this._summary;
     if (!s) return html``;
-    // Same target as the add-on dashboard: total of budget targets (income - unallocated).
+    // Same target as the add-on dashboard: the total of the budget targets.
     return html`<pb-pace-chart
       .daily=${this._daily}
-      .targetMinor=${s.income_minor - s.unallocated.amount_minor}
+      .targetMinor=${s.budgets.reduce((sum, b) => sum + b.target_minor, 0)}
       .currency=${this.currencyOf(s)}
       .theme=${this._theme}
     ></pb-pace-chart>`;

@@ -7,14 +7,24 @@ from tests.addon.conftest import Api
 
 
 def test_K1_default_currency_is_eur(api: Api) -> None:
-    assert api.get("/settings") == {"currency": "EUR", "minor_unit": 2, "setup_completed": False}
+    assert api.get("/settings") == {
+        "currency": "EUR",
+        "minor_unit": 2,
+        "setup_completed": False,
+        "carry_over": True,
+    }
     api.post("/setup", {"first_period": {"start_date": "2026-10-25"}})
     assert api.get("/settings")["currency"] == "EUR"
 
 
 def test_K1_currency_chosen_in_setup(api: Api) -> None:
     api.setup(currency="jpy")
-    assert api.get("/settings") == {"currency": "JPY", "minor_unit": 0, "setup_completed": True}
+    assert api.get("/settings") == {
+        "currency": "JPY",
+        "minor_unit": 0,
+        "setup_completed": True,
+        "carry_over": True,
+    }
 
 
 @pytest.mark.parametrize("code", ["XXX", "EURO", "", "BGN"])

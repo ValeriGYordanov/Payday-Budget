@@ -59,7 +59,7 @@ export class PageDashboard extends PageElement {
     css`
       .totals {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
         gap: 8px;
       }
       .total {
@@ -163,7 +163,7 @@ export class PageDashboard extends PageElement {
     const money = (minor: number) => formatMoney(minor, currency);
     const p = s.period;
     // Pace line ends at the total of all budget targets (= income - unallocated).
-    const targetTotal = s.income_minor - s.unallocated.amount_minor;
+    const targetTotal = s.budgets.reduce((sum, b) => sum + b.target_minor, 0);
     return html`
       <div class="card">
         <label class="field">
@@ -191,6 +191,12 @@ export class PageDashboard extends PageElement {
             <span class="muted">${t("dash.expenses")}</span>
             <strong class="amount negative">${money(s.expenses_minor)}</strong>
           </div>
+          ${s.carried_over_minor !== 0
+            ? html`<div class="total">
+                <span class="muted">${t("dash.carried")}</span>
+                <strong class="amount ${s.carried_over_minor < 0 ? "negative" : "positive"}">${money(s.carried_over_minor)}</strong>
+              </div>`
+            : nothing}
           <div class="total">
             <span class="muted">${t("dash.balance")}</span>
             <strong class="amount">${money(s.balance_minor)}</strong>

@@ -45,10 +45,13 @@ from app.models import (
     iso_utc,
 )
 from app.money import FULL_PERCENT_BP, format_percent, parse_percent
-from app.services import recurring, reminders
+from app.services import periods, recurring, reminders
+from app.services import settings as settings_service
 from app.services.categories import ICON_RE
 
-FORMAT = 1
+FORMAT = 2
+# Columns added after format 1, with the value an older backup gets (v1.4).
+ADDED_IN_2 = {"settings": {"carry_over": "true", "carry_from": ""}}
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_UNPACKED_BYTES = 200 * 1024 * 1024
 _CHUNK = 1000
@@ -221,7 +224,8 @@ def read_archive(data: bytes) -> tuple[dict[str, Any], dict[str, list[dict[str, 
             text = archive.read(name).decode("utf-8-sig")
             reader = csv.DictReader(io.StringIO(text, newline=""))
             header = set(reader.fieldnames or [])
-            expected = {csv_name(c) for c in table.columns}
+            added = ADDED_IN_2.get(table.name, {}) if version < 2 else {}
+            expected = {csv_name(c) for c in table.columns} - set(added)
             if header != expected:
                 missing, extra = expected - header, header - expected
                 detail = ", ".join(
@@ -233,7 +237,7 @@ def read_archive(data: bytes) -> tuple[dict[str, Any], dict[str, list[dict[str, 
                     if part
                 )
                 raise _fail(f"{name} row 1", f"columns do not match ({detail})")
-            tables[table.name] = list(reader)
+            tables[table.name] = [{**row, **added} for row in reader]
     return manifest, tables
 
 
@@ -411,6 +415,10 @@ def run_import(session: Session, data: bytes, *, today: dt.date, apply: bool) ->
         _insert(session, table, rows)
     session.expire_all()
     _check_rules(session, lines, today)
+    if manifest["format"] < 2:  # CO3, as on an upgrade: carry after the current period
+        period = periods.current(session, today)
+        settings_service.get(session).carry_from = period.start_date if period else None
+        session.flush()
     if apply:
         recurring.generate_all(session, today)
         reminders.open_all(session, today)

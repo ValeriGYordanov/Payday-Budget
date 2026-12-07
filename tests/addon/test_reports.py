@@ -54,7 +54,8 @@ def test_history_lists_last_n_periods_oldest_first(ready: Api) -> None:
     nov = items[0]
     assert (nov["income_minor"], nov["expenses_minor"]) == (2000, 300)
     wants = next(b for b in nov["budgets"] if b["name"] == "Wants")
-    assert (wants["target_minor"], wants["spent_minor"]) == (600, 300)
+    assert nov["carried_over_minor"] == 900  # v1.4: 1000 received - 100 spent in October
+    assert (wants["target_minor"], wants["spent_minor"]) == (870, 300)  # 30% of 2000 + 900
     all_items = ready.get("/periods/history")["items"]
     assert len(all_items) == 3
     assert all_items[0]["expenses_minor"] == 100

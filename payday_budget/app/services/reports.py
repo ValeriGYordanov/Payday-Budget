@@ -17,7 +17,7 @@ from app.models import (
     Transaction,
 )
 from app.money import FULL_PERCENT_BP, format_percent, percent_used, target_minor
-from app.services import periods, settings
+from app.services import carryover, periods, settings
 
 
 def _in_range(b: periods.Bounds) -> ColumnElement[bool]:
@@ -32,6 +32,11 @@ def budget_status(direction: str, spent: int, target: int) -> str:
     if direction == POSITIVE:
         return "met" if spent >= target else "below"
     return "over" if spent > target else "ok"
+
+
+def target_base(income: int, carried: int) -> int:
+    """v1.4 CO5: targets use income + carried over, never below 0 (P2)."""
+    return max(0, income + carried)
 
 
 def _budget_rows(
@@ -106,7 +111,9 @@ def summary(session: Session, period: Period, today: dt.date) -> dict[str, Any]:
         ).all()
         if budget_id is not None  # B6: always set on expenses
     }
-    rows = _budget_rows(session, [period.id], {period.id: income}, spent)[period.id]
+    carried = carryover.carried(session, [b.start])[b.start]
+    base = target_base(income, carried)
+    rows = _budget_rows(session, [period.id], {period.id: base}, spent)[period.id]
     allocated_bp = sum(r["percent_bp"] for r in rows)
     allocated_minor = sum(r["target_minor"] for r in rows)
     current_settings = settings.get(session)
@@ -115,10 +122,11 @@ def summary(session: Session, period: Period, today: dt.date) -> dict[str, Any]:
         **settings.serialize(current_settings),
         "income_minor": income,
         "expenses_minor": expenses,
-        "balance_minor": income - expenses,
+        "carried_over_minor": carried,
+        "balance_minor": income + carried - expenses,  # CO6
         "unallocated": {
             "percent": format_percent(FULL_PERCENT_BP - allocated_bp),
-            "amount_minor": income - allocated_minor,
+            "amount_minor": base - allocated_minor,
         },
         "budgets": [_public(r) for r in rows],
     }
@@ -171,7 +179,9 @@ def history(session: Session, limit: int, today: dt.date) -> dict[str, Any]:
             expenses[period_id] = expenses.get(period_id, 0) + int(amount)
             if budget_id is not None:  # B6: always set on expenses
                 spent[(period_id, int(budget_id))] = int(amount)
-    budget_rows = _budget_rows(session, period_ids, income, spent)
+    carried = carryover.carried(session, [r.start_date for r in recent])
+    base = {r.id: target_base(income.get(r.id, 0), carried[r.start_date]) for r in recent}
+    budget_rows = _budget_rows(session, period_ids, base, spent)
     by_id = {p.id: p for p in session.scalars(select(Period).where(Period.id.in_(period_ids)))}
     items = []
     for r in recent:
@@ -181,6 +191,7 @@ def history(session: Session, limit: int, today: dt.date) -> dict[str, Any]:
                 "period": periods.serialize(by_id[r.id], b, today),
                 "income_minor": income.get(r.id, 0),
                 "expenses_minor": expenses.get(r.id, 0),
+                "carried_over_minor": carried[r.start_date],
                 "budgets": [
                     {
                         "budget_id": row["budget_id"],

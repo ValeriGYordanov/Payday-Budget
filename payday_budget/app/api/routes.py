@@ -103,8 +103,12 @@ def get_settings(session: SessionDep) -> dict[str, Any]:
 
 
 @router.patch("/settings")
-def patch_settings(body: SettingsUpdate, session: SessionDep) -> dict[str, Any]:
-    result = settings.change_currency(session, body.currency, confirm=body.confirm)
+def patch_settings(body: SettingsUpdate, session: SessionDep, today: TodayDep) -> dict[str, Any]:
+    result = settings.get(session)
+    if body.currency is not None:
+        result = settings.change_currency(session, body.currency, confirm=body.confirm)
+    if body.carry_over is not None:
+        result = settings.set_carry_over(session, body.carry_over, today)
     session.commit()
     return settings.serialize(result)
 

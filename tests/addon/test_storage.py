@@ -117,3 +117,22 @@ def test_failed_migration_leaves_no_partial_changes(tmp_path: Path) -> None:
     with engine.connect() as conn:
         assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0001"
     engine.dispose()
+
+
+def test_CO3_migration_starts_the_carry_at_the_current_period(tmp_path: Path) -> None:
+    from app import migrate
+    from app.db import make_engine
+
+    engine = make_engine(str(tmp_path / "old.db"))
+    migrate.upgrade(engine, "0002")
+    with engine.begin() as conn:
+        for period_id, start in ((1, "2020-01-01"), (2, "2020-02-01"), (3, "2999-01-01")):
+            conn.exec_driver_sql(
+                "INSERT INTO periods (id, start_date, name, created_at)"
+                f" VALUES ({period_id}, '{start}', 'p{period_id}', '2020-01-01 00:00:00')"
+            )
+    migrate.upgrade(engine)
+    with engine.connect() as conn:
+        row = conn.exec_driver_sql("SELECT carry_over, carry_from FROM settings").one()
+        assert tuple(row) == (1, "2020-02-01")  # the latest started period
+    engine.dispose()

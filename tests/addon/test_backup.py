@@ -114,7 +114,7 @@ def test_EX1_export_contains_every_table_and_a_manifest(ready: Api) -> None:
     }
     app: Any = ready.client.app
     assert (manifest["format"], manifest["app_version"], manifest["currency"]) == (
-        1,
+        2,
         app.version,
         "EUR",
     )
@@ -254,7 +254,7 @@ def test_EX5_newer_format_is_rejected(ready: Api) -> None:
         for name in source.namelist():
             content = source.read(name)
             if name == "manifest.json":
-                content = json.dumps({**json.loads(content), "format": 2}).encode()
+                content = json.dumps({**json.loads(content), "format": 3}).encode()
             target.writestr(name, content)
     assert _import(ready, out.getvalue(), confirm=False, expect=422)["code"] == "EX5"
 

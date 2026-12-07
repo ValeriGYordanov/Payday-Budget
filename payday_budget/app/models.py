@@ -17,6 +17,7 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -59,6 +60,10 @@ class Settings(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     currency: Mapped[str] = mapped_column(String(3), default="EUR")
     setup_completed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # v1.4 CO1 / CO3: carry the balance into periods starting after `carry_from`
+    # (None = from the first period).
+    carry_over: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("1"))
+    carry_from: Mapped[dt.date | None] = mapped_column(Date)
 
 
 class Period(Base):

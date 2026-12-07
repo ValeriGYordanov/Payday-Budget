@@ -1,5 +1,6 @@
 """Install settings and currency (§5.6)."""
 
+import datetime as dt
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -7,6 +8,7 @@ from sqlalchemy.orm import Session
 from app import currency
 from app.errors import RuleViolation
 from app.models import Settings
+from app.services import periods
 
 
 def get(session: Session) -> Settings:
@@ -44,6 +46,17 @@ def change_currency(session: Session, code: str, *, confirm: bool) -> Settings:
     return settings
 
 
+def set_carry_over(session: Session, value: bool, today: dt.date) -> Settings:
+    """v1.4 CO8: off removes the carry everywhere; on again starts from the current period."""
+    settings = get(session)
+    if value and not settings.carry_over:
+        period = periods.current(session, today)
+        settings.carry_from = period.start_date if period else None
+    settings.carry_over = value
+    session.flush()
+    return settings
+
+
 def currencies() -> list[dict[str, Any]]:
     return [{"code": code, "minor_unit": exp} for code, exp in sorted(currency.EXPONENTS.items())]
 
@@ -53,4 +66,5 @@ def serialize(settings: Settings) -> dict[str, Any]:
         "currency": settings.currency,
         "minor_unit": currency.exponent(settings.currency),
         "setup_completed": settings.setup_completed,
+        "carry_over": settings.carry_over,
     }

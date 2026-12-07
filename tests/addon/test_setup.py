@@ -6,7 +6,12 @@ from tests.addon.conftest import Api
 def test_setup_creates_currency_budgets_first_period_and_seed(api: Api) -> None:
     assert api.get("/setup") == {"setup_completed": False}
     result = api.setup(currency="USD")
-    assert result == {"currency": "USD", "minor_unit": 2, "setup_completed": True}
+    assert result == {
+        "currency": "USD",
+        "minor_unit": 2,
+        "setup_completed": True,
+        "carry_over": True,
+    }
     assert api.get("/setup") == {"setup_completed": True}
     (period,) = api.get("/periods")["items"]
     assert (period["start_date"], period["name"]) == ("2026-10-25", "October 2026")

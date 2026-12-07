@@ -585,6 +585,7 @@ var Le = {
 	"dash.income": "Income",
 	"dash.expenses": "Expenses",
 	"dash.balance": "Balance",
+	"dash.carried": "Carried over",
 	"dash.unallocated": "Unallocated",
 	"dash.days": "Day {days}",
 	"dash.no_period": "No period yet.",
@@ -674,6 +675,8 @@ var Le = {
 	"settings.copy": "Copy",
 	"settings.copied": "Copied",
 	"settings.version": "Version {version}",
+	"settings.carry": "Carry balance to the next period",
+	"settings.carry_hint": "What is left over, or overspent, moves into the next period and changes its budget targets. Switching it on again starts from the current period.",
 	"backup.title": "Backup",
 	"backup.hint": "Export everything to a file, or restore from one. Restoring replaces all current data.",
 	"backup.export": "Export",
@@ -9241,7 +9244,7 @@ var Mu = class extends $ {
 		let e = this._summary;
 		return e ? A`<pb-pace-chart
       .daily=${this._daily}
-      .targetMinor=${e.income_minor - e.unallocated.amount_minor}
+      .targetMinor=${e.budgets.reduce((e, t) => e + t.target_minor, 0)}
       .currency=${this.currencyOf(e)}
       .theme=${this._theme}
     ></pb-pace-chart>` : A``;

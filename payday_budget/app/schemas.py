@@ -109,8 +109,9 @@ class ReminderBody(Body):
 
 
 class SettingsUpdate(Body):
-    currency: str
+    currency: str | None = None
     confirm: bool = False
+    carry_over: bool | None = None
 
 
 class SetupPeriod(Body):

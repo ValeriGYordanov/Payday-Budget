@@ -7,6 +7,8 @@ export interface Settings {
   currency: string;
   minor_unit: number;
   setup_completed: boolean;
+  /** v1.4 CO1: the balance carries into the next period. */
+  carry_over: boolean;
 }
 
 export interface Currency {
@@ -169,7 +171,7 @@ export interface Forecast extends Settings {
   overdue: boolean;
   days_left: number;
   basis: { periods: number; days: number };
-  income: { so_far_minor: number; known_minor: number; projected_minor: number };
+  income: { so_far_minor: number; known_minor: number; projected_minor: number; carried_minor: number };
   expenses: { so_far_minor: number; known_minor: number; flexible_minor: number; projected_minor: number };
   balance_projected_minor: number;
   safe_per_day_minor: number;
@@ -227,6 +229,8 @@ export interface Summary extends Settings {
   period: Period;
   income_minor: number;
   expenses_minor: number;
+  /** v1.4: brought in from earlier periods; part of the balance and the targets. */
+  carried_over_minor: number;
   balance_minor: number;
   unallocated: { percent: string; amount_minor: number };
   budgets: BudgetRow[];
@@ -236,6 +240,7 @@ export interface HistoryItem {
   period: Period;
   income_minor: number;
   expenses_minor: number;
+  carried_over_minor: number;
   budgets: {
     budget_id: number;
     name: string;

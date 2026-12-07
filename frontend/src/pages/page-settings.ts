@@ -50,6 +50,10 @@ export class PageSettings extends PageElement {
     select.value = this.settings.currency;
   }
 
+  private async setCarry(carry_over: boolean) {
+    await this.write(() => api.patch("settings", { carry_over }));
+  }
+
   private async copy() {
     try {
       await navigator.clipboard.writeText(this._token);
@@ -66,6 +70,13 @@ export class PageSettings extends PageElement {
   override render() {
     const sameExponent = this._currencies.filter((c) => c.minor_unit === this.settings.minor_unit);
     return html`
+      <div class="card">
+        <label class="row">
+          <input type="checkbox" .checked=${this.settings.carry_over} @change=${(e: Event) => this.setCarry((e.target as HTMLInputElement).checked)} />
+          <strong>${t("settings.carry")}</strong>
+        </label>
+        <p class="muted">${t("settings.carry_hint")}</p>
+      </div>
       <div class="card">
         <h2>${t("settings.currency")}</h2>
         <label class="field">

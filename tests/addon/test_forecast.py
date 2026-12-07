@@ -14,6 +14,7 @@ def _three_periods(api: Api) -> None:
     Needs 6000, Wants 1800 over 60 days, i.e. 100 and 30 a day.
     """
     api.setup(start="2026-09-01")
+    api.patch("/settings", {"carry_over": False})  # v1.4 carry-over: test_carryover.py
     api.income(100000, "2026-09-01")
     api.expense(3000, "2026-09-10", budget="Needs")
     api.expense(1800, "2026-10-05", budget="Wants")
@@ -177,6 +178,7 @@ def test_F5_F6_projected_income_expenses_and_balance(api: Api) -> None:
         "so_far_minor": 200000,
         "known_minor": 15000,
         "projected_minor": 215000,
+        "carried_minor": 0,
     }
     assert result["expenses"] == {
         "so_far_minor": 5000,

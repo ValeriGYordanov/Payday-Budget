@@ -190,6 +190,7 @@ def _series(
     items: list[Item],
     flexible_total: int,
     days_left: int,
+    carried: int,
 ) -> list[dict[str, Any]]:
     """§7 chart: the running balance per day, actual from the period start to today, then
     projected to the day before the payday (known items on their dates, due ones on the
@@ -206,7 +207,7 @@ def _series(
         )
     }
     series = []
-    balance = 0
+    balance = carried  # CO6: the balance starts with what was carried in
     day = period.start_date
     while day <= today:
         balance += per_day.get(day, 0)
@@ -249,7 +250,9 @@ def forecast(session: Session, today: dt.date) -> dict[str, Any]:
     known_income = sum(i.amount_minor or 0 for i in items if i.kind == INCOME)
     known_expenses = sum(i.amount_minor or 0 for i in items if i.kind == EXPENSE)
     flexible_total = sum(flexible.values())
-    income_projected = summary["income_minor"] + known_income  # F5
+    carried = summary["carried_over_minor"]
+    income_projected = summary["income_minor"] + known_income  # F5: money received (CO7)
+    base = reports.target_base(income_projected, carried)  # CO9
     expenses_projected = summary["expenses_minor"] + known_expenses + flexible_total  # F6
 
     budgets = []
@@ -259,7 +262,7 @@ def forecast(session: Session, today: dt.date) -> dict[str, Any]:
         known = sum(
             i.amount_minor or 0 for i in items if i.kind == EXPENSE and i.budget_id == budget_id
         )
-        target = target_minor(income_projected, parse_percent(row["percent"]) or 0)  # F7
+        target = target_minor(base, parse_percent(row["percent"]) or 0)  # F7
         projected_spent = row["spent_minor"] + known + flexible.get(budget_id, 0)
         if row["direction"] == POSITIVE:  # F8: savings are set aside first
             still_needed += max(0, target - row["spent_minor"] - known)
@@ -278,7 +281,9 @@ def forecast(session: Session, today: dt.date) -> dict[str, Any]:
                 ),
             }
         )
-    available = income_projected - summary["expenses_minor"] - known_expenses - still_needed
+    available = (
+        income_projected + carried - summary["expenses_minor"] - known_expenses - still_needed
+    )
     budget_names: dict[int, str] = {
         bid: name for bid, name in session.execute(select(Budget.id, Budget.name))
     }
@@ -293,6 +298,7 @@ def forecast(session: Session, today: dt.date) -> dict[str, Any]:
             "so_far_minor": summary["income_minor"],
             "known_minor": known_income,
             "projected_minor": income_projected,
+            "carried_minor": carried,
         },
         "expenses": {
             "so_far_minor": summary["expenses_minor"],
@@ -300,10 +306,10 @@ def forecast(session: Session, today: dt.date) -> dict[str, Any]:
             "flexible_minor": flexible_total,
             "projected_minor": expenses_projected,
         },
-        "balance_projected_minor": income_projected - expenses_projected,
+        "balance_projected_minor": income_projected + carried - expenses_projected,
         "safe_per_day_minor": round_half_up_div(max(0, available), max(days_left, 1)),  # F8
         "budgets": budgets,
-        "series": _series(session, period, today, items, flexible_total, days_left),
+        "series": _series(session, period, today, items, flexible_total, days_left, carried),
         "upcoming": [  # F9
             {
                 "date": i.date.isoformat(),
