@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0
+
+- Carry-over: a period's remaining or overspent balance moves into the next
+  one and changes its budget targets. On by default; switch it off in
+  Settings. New sensor `carried_over`. Carrying starts after the period that is
+  current when you update.
+- The expected payday, and the spending pace line, are now the same day next
+  month instead of the average length of your last 3 periods.
+- Backups use a new format; older backups still restore.
+
 ## 1.3.0
 
 - Forecast for the current period: expected next payday, projected

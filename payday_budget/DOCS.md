@@ -26,6 +26,18 @@ Each period keeps its own copy of the budget percentages. Changing a budget
 changes the current period and future ones, never past periods. Savings is an
 ordinary budget: move money to savings by adding an expense with that budget.
 
+## Carry-over
+
+With **Settings → Carry balance to the next period** on (the default), what is
+left over or overspent moves into the next period. It counts in the balance and
+changes the budget targets: more money, bigger targets; a debt, smaller ones.
+"Income" stays what you actually received.
+
+Updating to 1.4 starts the carry after the period you are in. Switching it off
+removes it everywhere; switching it on again starts from the current period. It
+is calculated from your transactions, so editing an old one changes later
+periods. Money you log as a Savings expense is not carried over.
+
 ## Recurring transactions
 
 Weekly, monthly or yearly, every N weeks/months/years. They are created on
@@ -48,8 +60,8 @@ before your first period are skipped.
 ## Forecast
 
 For the current period, the dashboard shows a **Forecast**: the next payday is
-expected after the average length of your last 3 periods (30 days at first).
-Until then it counts what is known — recurring transactions, reminders (their
+expected on the same day next month (or that month's last day), and the pace
+line runs to that day. Until then it counts what is known — recurring transactions, reminders (their
 amount, or the last one you recorded) — plus your usual flexible spending
 from the last 3 periods. You see the projected balance, how much is safe to
 spend per day after what savings still need, a marker on each budget bar, and

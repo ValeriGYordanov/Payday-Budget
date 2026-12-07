@@ -46,8 +46,11 @@ token from **Budget → Settings → Integration token**.
   the previous period.
 - Each period keeps a **snapshot** of the budget percentages. Editing a budget
   changes the current period and future ones; past periods stay as they were.
-- **Target** = period income × budget %. **Remaining** = target − spent (can be
-  negative). Unallocated = what is not assigned to any budget.
+- **Carry-over** (on by default, switch in the app's Settings): what is left
+  over, or overspent, at the end of a period moves into the next one.
+- **Target** = (period income + carried over) × budget %, never below 0.
+  **Remaining** = target − spent (can be negative). **Balance** = income +
+  carried over − expenses. Unallocated = what is not assigned to any budget.
 - A budget is **negative** (spend at most its share; going over is bad, e.g.
   Needs) or **positive** (reach at least its share; going over is good, e.g.
   Savings). Bars show over (red), below target (amber) and met (green).
@@ -57,8 +60,9 @@ token from **Budget → Settings → Integration token**.
   a Home Assistant notification and, optionally, a push to your phone.
 - **Backup**: Settings → Backup exports everything to a zip, and restores it
   (also from the setup wizard on a new install). Restoring replaces all data.
-- **Forecast** for the current period: the next payday is expected after the
-  average length of your last 3 periods. Until then it adds what is known
+- **Forecast** for the current period: the next payday is expected on the same
+  day next month (or that month's last day), and the spending pace line runs to
+  that day. Until then it adds what is known
   (recurring transactions, reminders) and the flexible spending of your last 3
   periods, and shows the projected balance, how much is safe to spend per day
   (after what savings still need), each budget's outlook and what is coming up.
@@ -72,7 +76,8 @@ All on one device, **Payday Budget**.
 |---|---|
 | `sensor.payday_budget_period` | Period name; attributes `start_date`, `days_elapsed`, `period_id` |
 | `sensor.payday_budget_period_start` | Start date |
-| `sensor.payday_budget_income` / `_expenses` / `_balance` | Amounts in your currency |
+| `sensor.payday_budget_income` / `_expenses` / `_balance` | Amounts in your currency; income is money received, balance includes what was carried over |
+| `sensor.payday_budget_carried_over` | Brought in from earlier periods (negative if overspent) |
 | `sensor.payday_budget_unallocated` | Amount; attribute `percent` |
 | `sensor.payday_budget_<budget>_target` / `_spent` / `_remaining` | Amounts per budget |
 | `sensor.payday_budget_<budget>_used` | % of the target used (unavailable when the target is 0) |
