@@ -2,6 +2,8 @@
 
 import datetime as dt
 
+import pytest
+
 from tests.addon.conftest import Api
 
 
@@ -82,7 +84,7 @@ def test_daily_cumulative_spend_and_pace_length(ready: Api) -> None:
     ready.expense(25, "2026-10-27")
     ready.income(9999, "2026-10-26")
     daily = ready.get("/daily")
-    assert daily["pace_length_days"] == 30  # no closed periods yet
+    assert daily["pace_length_days"] == 32  # 10-25 .. 11-25 (October: 31 + 1)
     days = daily["days"]
     assert [d["date"] for d in days][0::7] == ["2026-10-25", "2026-11-01"]
     assert len(days) == 8
@@ -90,13 +92,32 @@ def test_daily_cumulative_spend_and_pace_length(ready: Api) -> None:
     assert days[2]["spent_minor"] == 75
 
 
-def test_daily_pace_length_is_average_of_last_three_closed_periods(ready: Api) -> None:
-    ready.clock.today = dt.date(2027, 3, 1)
-    for start in ("2026-11-24", "2026-12-26", "2027-01-25", "2027-02-25"):
-        ready.new_period(start)
-    # Closed lengths before the current period: 32, 30, 31 (the oldest, 30, is ignored).
-    assert ready.get("/daily")["pace_length_days"] == 31  # (32 + 30 + 31) / 3 = 31
-    first_closed = ready.period_id("2026-11-24")
-    assert ready.get(f"/daily?period={first_closed}")["pace_length_days"] == 30
-    closed = ready.get(f"/daily?period={first_closed}")["days"]
-    assert (closed[0]["date"], closed[-1]["date"], len(closed)) == ("2026-11-24", "2026-12-25", 32)
+@pytest.mark.parametrize(
+    ("start", "payday", "length"),
+    [
+        ("2027-01-08", "2027-02-08", 32),  # D1: January, 31 + 1
+        ("2028-02-08", "2028-03-08", 30),  # leap February, 29 + 1
+        ("2027-02-08", "2027-03-08", 29),
+        ("2027-04-08", "2027-05-08", 31),
+        ("2027-12-08", "2028-01-08", 32),  # across the year
+        ("2027-01-31", "2027-02-28", 29),  # P1: day missing next month -> its last day
+        ("2028-01-30", "2028-02-29", 31),
+    ],
+)
+def test_PL1_PL2_pace_length_follows_the_start_month(
+    api: Api, start: str, payday: str, length: int
+) -> None:
+    api.clock.today = dt.date.fromisoformat(start)
+    api.setup(start=start)
+    assert api.get("/daily")["pace_length_days"] == length
+    assert api.get("/forecast")["expected_payday"] == payday
+
+
+def test_PL2_length_ignores_how_long_other_periods_were(ready: Api) -> None:
+    ready.clock.today = dt.date(2026, 11, 20)
+    ready.new_period("2026-11-04")  # the first period lasted 10 days
+    assert ready.get("/daily")["pace_length_days"] == 31  # 11-04 .. 12-04
+    first = ready.period_id("2026-10-25")
+    closed = ready.get(f"/daily?period={first}")
+    assert closed["pace_length_days"] == 32  # its own start month, even though it closed early
+    assert len(closed["days"]) == 10

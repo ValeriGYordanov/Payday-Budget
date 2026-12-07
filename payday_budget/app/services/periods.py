@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import delete, exists, func, select
 from sqlalchemy.orm import Session
 
+from app import recurrence
 from app.errors import InvalidInput, NotFound, RuleViolation
 from app.models import Budget, Period, PeriodBudget, Transaction, iso_utc
 from app.money import format_percent
@@ -112,6 +113,11 @@ def _clean_name(name: str) -> str:
     if not cleaned:
         raise InvalidInput("name must not be empty", field="name")
     return cleaned
+
+
+def expected_payday(start_date: dt.date) -> dt.date:
+    """v1.4 PL1: the same day next month, else that month's last day (as R1)."""
+    return recurrence.nth(recurrence.MONTHLY, 1, start_date, 1)
 
 
 def _check_start_date(

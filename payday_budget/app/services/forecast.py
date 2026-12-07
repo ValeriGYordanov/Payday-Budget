@@ -28,7 +28,7 @@ from app.models import (
 from app.money import parse_percent, round_half_up_div, target_minor
 from app.services import periods, reports, settings
 
-BASIS_PERIODS = 3  # D2, as the pace card
+BASIS_PERIODS = 3  # SPEC-1.3 D2: closed periods behind the flexible-spending average
 
 
 @dataclass
@@ -45,9 +45,9 @@ class Item:
     estimated: bool = False  # F3: the amount is the reminder's last recorded one
 
 
-def _expected_payday(session: Session, period: Period, today: dt.date) -> tuple[dt.date, bool]:
-    """F1: start + L (the pace card's average length); overdue → tomorrow."""
-    expected = period.start_date + dt.timedelta(days=reports.pace_length_days(session, period))
+def _expected_payday(period: Period, today: dt.date) -> tuple[dt.date, bool]:
+    """F1 / v1.4 PL4: the same day next month (as the pace line); overdue → tomorrow."""
+    expected = periods.expected_payday(period.start_date)
     if expected <= today:
         return today + dt.timedelta(days=1), True
     return expected, False
@@ -241,7 +241,7 @@ def forecast(session: Session, today: dt.date) -> dict[str, Any]:
     if period is None:
         raise NotFound("Current period", field="period")
     summary = reports.summary(session, period, today)
-    payday, overdue = _expected_payday(session, period, today)
+    payday, overdue = _expected_payday(period, today)
     days_left = (payday - today).days - 1  # F1: days after today and before the payday
     flexible, basis_periods, basis_days = _flexible_projection(session, period, today, days_left)
     items = _known_items(session, today, payday)

@@ -1,7 +1,6 @@
 """Read models: summary, history, breakdown, daily (§6.4). Aggregation runs in SQL."""
 
 import datetime as dt
-import itertools
 from typing import Any
 
 from sqlalchemy import ColumnElement, Date, and_, func, or_, select
@@ -17,11 +16,8 @@ from app.models import (
     PeriodBudget,
     Transaction,
 )
-from app.money import FULL_PERCENT_BP, format_percent, percent_used, round_half_up_div, target_minor
+from app.money import FULL_PERCENT_BP, format_percent, percent_used, target_minor
 from app.services import periods, settings
-
-DEFAULT_PACE_DAYS = 30
-PACE_PERIODS = 3
 
 
 def _in_range(b: periods.Bounds) -> ColumnElement[bool]:
@@ -227,21 +223,9 @@ def breakdown(
     }
 
 
-def pace_length_days(session: Session, period: Period) -> int:
-    """§8: average length of the last 3 periods closed before `period` (fallback 30)."""
-    earlier = list(
-        session.scalars(
-            select(Period.start_date)
-            .where(Period.start_date <= period.start_date)
-            .order_by(Period.start_date.desc())
-            .limit(PACE_PERIODS + 1)
-        )
-    )
-    earlier.reverse()
-    lengths = [(later - start).days for start, later in itertools.pairwise(earlier)]
-    if not lengths:
-        return DEFAULT_PACE_DAYS
-    return round_half_up_div(sum(lengths), len(lengths))
+def pace_length_days(period: Period) -> int:
+    """v1.4 PL2: days from the period's start to its expected payday, counting both."""
+    return (periods.expected_payday(period.start_date) - period.start_date).days + 1
 
 
 def daily(session: Session, period: Period, today: dt.date) -> dict[str, Any]:
@@ -265,6 +249,6 @@ def daily(session: Session, period: Period, today: dt.date) -> dict[str, Any]:
         day += dt.timedelta(days=1)
     return {
         "period": periods.serialize(period, b, today),
-        "pace_length_days": pace_length_days(session, period),
+        "pace_length_days": pace_length_days(period),
         "days": days,
     }

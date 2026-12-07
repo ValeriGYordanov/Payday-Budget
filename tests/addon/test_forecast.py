@@ -9,9 +9,9 @@ from tests.addon.conftest import Api
 def _three_periods(api: Api) -> None:
     """Closed periods 09-01..09-30 and 10-01..10-30 (30 days each); current from 10-31.
 
-    Today is 2026-11-01, so the expected payday is 10-31 + 30 = 11-30 and 28 days are left
-    (11-02 .. 11-29). Flexible spending in the closed periods: Needs 6000, Wants 1800 over
-    60 days, i.e. 100 and 30 a day.
+    Today is 2026-11-01, so the expected payday is 11-30 (November has no 31st) and
+    28 days are left (11-02 .. 11-29). Flexible spending in the closed periods:
+    Needs 6000, Wants 1800 over 60 days, i.e. 100 and 30 a day.
     """
     api.setup(start="2026-09-01")
     api.income(100000, "2026-09-01")
@@ -37,7 +37,7 @@ def _reminder(api: Api, **fields: Any) -> Any:
     return api.post("/reminders", body)
 
 
-def test_F1_expected_payday_from_the_last_three_periods(api: Api) -> None:
+def test_F1_PL4_expected_payday_is_the_same_day_next_month(api: Api) -> None:
     _three_periods(api)
     result = _forecast(api)
     assert (result["expected_payday"], result["days_left"], result["overdue"]) == (
@@ -47,9 +47,9 @@ def test_F1_expected_payday_from_the_last_three_periods(api: Api) -> None:
     )
 
 
-def test_F1_fallback_and_overdue(ready: Api) -> None:
-    result = _forecast(ready)  # no closed period: 10-25 + 30
-    assert (result["expected_payday"], result["days_left"]) == ("2026-11-24", 22)
+def test_F1_PL4_overdue_after_the_payday(ready: Api) -> None:
+    result = _forecast(ready)  # started 10-25: payday 11-25
+    assert (result["expected_payday"], result["days_left"]) == ("2026-11-25", 23)
     ready.clock.today = dt.date(2026, 12, 5)
     result = _forecast(ready)
     assert (result["expected_payday"], result["days_left"], result["overdue"]) == (
@@ -100,7 +100,7 @@ def test_F4_P1_first_period_uses_its_completed_days(ready: Api) -> None:
     ready.expense(9999, "2026-11-01", budget="Needs")  # today: actual, not part of the pace
     result = _forecast(ready)
     assert result["basis"] == {"periods": 0, "days": 7}
-    assert _budget(result, "Needs")["flexible_minor"] == 2200  # 100 a day x 22 days left
+    assert _budget(result, "Needs")["flexible_minor"] == 2300  # 100 a day x 23 days left
     ready.clock.today = dt.date(2026, 10, 25)  # the period's first day
     assert _forecast(ready)["expenses"]["flexible_minor"] == 0
 
@@ -263,3 +263,16 @@ def test_series_runs_from_the_period_start_to_the_day_before_payday(api: Api) ->
     assert series[-1]["balance_minor"] == result["balance_projected_minor"]
     on_fifth = next(p for p in series if p["date"] == "2026-11-05")
     assert on_fifth["items"] == 1
+
+
+def test_PL4_payday_on_the_day_itself_is_overdue(ready: Api) -> None:
+    ready.clock.today = dt.date(2026, 11, 24)
+    result = _forecast(ready)
+    assert (result["expected_payday"], result["days_left"], result["overdue"]) == (
+        "2026-11-25",
+        0,
+        False,
+    )
+    ready.clock.today = dt.date(2026, 11, 25)  # payday is today and no new period yet
+    result = _forecast(ready)
+    assert (result["expected_payday"], result["overdue"]) == ("2026-11-26", True)
