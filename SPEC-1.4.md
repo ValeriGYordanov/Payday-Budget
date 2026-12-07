@@ -1,6 +1,7 @@
 # Payday Budget — Specification v1.4: Pace length and carry-over
 
-> Status: **approved**, 2026-12-07. All decisions in §9 confirmed (P1–P5 accepted as proposed).
+> Status: **complete**, 2026-12-08. 1.4.0 released; M28 dashboards verified on the Green.
+> Approved 2026-12-07; all decisions in §9 confirmed (P1–P5 accepted as proposed).
 > Extends `SPEC.md` (v1) and `SPEC-1.1.md` to `SPEC-1.3.md`; everything there still applies
 > unless changed here. Target version: **1.4.0** for the app and the integration.
 
