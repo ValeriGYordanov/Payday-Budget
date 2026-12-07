@@ -233,6 +233,7 @@ def summary_response(summary: dict[str, Any]) -> dict[str, Any]:
         "currency": summary["currency"],
         "income": money(summary["income_minor"]),
         "expenses": money(summary["expenses_minor"]),
+        "carried_over": money(summary["carried_over_minor"]),
         "balance": money(summary["balance_minor"]),
         "unallocated": {
             "percent": summary["unallocated"]["percent"],

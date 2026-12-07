@@ -69,6 +69,7 @@ async def test_history_sensor(hass: HomeAssistant, loaded: MockConfigEntry) -> N
             "end_date": "2026-10-31",
             "income": "2500.00",
             "expenses": "1000.00",
+            "carried_over": "0.00",
             "budgets": {"Needs": {"target": "1250.00", "spent": "1000.00"}},
         }
     ]
@@ -198,3 +199,22 @@ async def test_BD3_on_track_sensor_and_direction_attributes(
     assert (
         hass.states.get("sensor.payday_budget_needs_target").attributes["direction"] == "positive"
     )
+
+
+async def test_CO6_CO7_carried_over_sensor_and_balance(
+    hass: HomeAssistant, loaded: MockConfigEntry, addon: FakeAddon
+) -> None:
+    carried = hass.states.get("sensor.payday_budget_carried_over")
+    assert (carried.state, carried.attributes["unit_of_measurement"]) == ("0.00", "EUR")
+    assert carried.attributes["device_class"] == "monetary"
+    assert "state_class" not in carried.attributes
+    assert addon.summary is not None
+    addon.summary.update(carried_over_minor=-12000, balance_minor=133450)
+    await _refresh(hass, loaded)
+    assert hass.states.get("sensor.payday_budget_carried_over").state == "-120.00"
+    assert hass.states.get("sensor.payday_budget_balance").state == "1334.50"
+    assert hass.states.get("sensor.payday_budget_income").state == "3000.00"  # received only
+    response = await hass.services.async_call(
+        DOMAIN, "get_summary", {}, blocking=True, return_response=True
+    )
+    assert response["carried_over"] == "-120.00"

@@ -55,6 +55,7 @@
       "income": { "name": "Income" },
       "expenses": { "name": "Expenses" },
       "balance": { "name": "Balance" },
+      "carried_over": { "name": "Carried over" },
       "unallocated": { "name": "Unallocated" },
       "history": { "name": "History" },
       "budget_target": { "name": "{budget} target" },

@@ -471,3 +471,46 @@ async def test_end_to_end_forecast(
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
+
+
+async def test_end_to_end_CO2_carry_over(hass: HomeAssistant, real_addon: RealAddon) -> None:
+    """v1.4: the previous period's balance reaches HA, and the setting switches it off."""
+    today = dt.datetime.now(dt.UTC).date()
+    earlier = (today - dt.timedelta(days=10)).isoformat()
+    real_addon.call("POST", "periods", {"start_date": earlier})
+    categories = real_addon.call("GET", "categories")["items"]
+    salary = next(c["id"] for c in categories if c["name"] == "Salary")
+    real_addon.call(
+        "POST",
+        "transactions",
+        {"kind": "income", "amount_minor": 50000, "category_id": salary, "date": earlier},
+    )
+    host, port = real_addon.base.removeprefix("http://").split(":")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=DOMAIN,
+        data={CONF_HOST: host, CONF_PORT: int(port), CONF_TOKEN: real_addon.token},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    def state(entity_id: str) -> str | None:
+        current = hass.states.get(entity_id)
+        return current.state if current else None
+
+    assert state("sensor.payday_budget_carried_over") == "500.00"
+    assert state("sensor.payday_budget_income") == "0.00"
+    assert state("sensor.payday_budget_balance") == "500.00"
+    assert state("sensor.payday_budget_needs_target") == "300.00"  # 60% of the carry
+    response: Any = await hass.services.async_call(
+        DOMAIN, "get_forecast", {}, blocking=True, return_response=True
+    )
+    assert response["income"]["carried"] == "500.00"
+
+    await hass.async_add_executor_job(real_addon.call, "PATCH", "settings", {"carry_over": False})
+    await _wait_for(hass, lambda: state("sensor.payday_budget_carried_over") == "0.00", timeout=15)
+    assert state("sensor.payday_budget_needs_target") == "0.00"
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

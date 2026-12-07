@@ -6,6 +6,7 @@
       "income": { "default": "mdi:cash-plus" },
       "expenses": { "default": "mdi:cash-minus" },
       "balance": { "default": "mdi:scale-balance" },
+      "carried_over": { "default": "mdi:arrow-right-bold-circle-outline" },
       "unallocated": { "default": "mdi:wallet-outline" },
       "history": { "default": "mdi:chart-bar" },
       "budget_target": { "default": "mdi:target" },

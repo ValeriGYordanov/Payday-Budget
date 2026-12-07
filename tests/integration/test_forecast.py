@@ -98,7 +98,12 @@ async def test_get_forecast_action_money_as_decimal_strings(
     )
     assert response["balance_projected"] == "1536.50"
     assert response["safe_per_day"] == "53.93"
-    assert response["income"] == {"so_far": "3000.00", "known": "150.00", "projected": "3150.00"}
+    assert response["income"] == {
+        "so_far": "3000.00",
+        "known": "150.00",
+        "projected": "3150.00",
+        "carried": "0.00",
+    }
     assert response["budgets"][0]["projected_spent"] == "113.50"
     assert response["upcoming"][1]["amount"] is None
     assert response["series"][0]["balance"] == "1454.50"

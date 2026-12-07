@@ -33,6 +33,7 @@ async def async_setup_entry(
             TotalSensor(coordinator, "income", "income_minor"),
             TotalSensor(coordinator, "expenses", "expenses_minor"),
             TotalSensor(coordinator, "balance", "balance_minor"),
+            TotalSensor(coordinator, "carried_over", "carried_over_minor"),  # v1.4
             UnallocatedSensor(coordinator),
             HistorySensor(coordinator),
             RecentTransactionsSensor(coordinator),
@@ -165,6 +166,7 @@ class HistorySensor(PaydayBudgetEntity, SensorEntity):
                     "end_date": item["period"]["end_date"],
                     "income": to_str(item["income_minor"], unit),
                     "expenses": to_str(item["expenses_minor"], unit),
+                    "carried_over": to_str(item["carried_over_minor"], unit),
                     "budgets": {
                         b["name"]: {
                             "target": to_str(b["target_minor"], unit),

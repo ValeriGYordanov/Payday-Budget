@@ -189,7 +189,12 @@ class FakeAddon:
             "overdue": False,
             "days_left": 28,
             "basis": {"periods": 2, "days": 60},
-            "income": {"so_far_minor": 300000, "known_minor": 15000, "projected_minor": 315000},
+            "income": {
+                "so_far_minor": 300000,
+                "known_minor": 15000,
+                "projected_minor": 315000,
+                "carried_minor": 0,
+            },
             "expenses": {
                 "so_far_minor": 154550,
                 "known_minor": 4000,
@@ -245,6 +250,7 @@ class FakeAddon:
             **self.settings,
             "income_minor": 300000,
             "expenses_minor": 154550,
+            "carried_over_minor": 0,
             "balance_minor": 145450,
             "unallocated": {"percent": "20.00", "amount_minor": 60000},
             "budgets": [
@@ -257,6 +263,7 @@ class FakeAddon:
                 "period": PERIOD_PREVIOUS,
                 "income_minor": 250000,
                 "expenses_minor": 100000,
+                "carried_over_minor": 0,
                 "budgets": [
                     {"budget_id": 1, "name": "Needs", "target_minor": 125000, "spent_minor": 100000}
                 ],
