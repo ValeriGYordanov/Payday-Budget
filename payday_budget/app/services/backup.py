@@ -21,8 +21,10 @@ from sqlalchemy import (
     Select,
     String,
     Table,
+    and_,
     delete,
     func,
+    or_,
     select,
 )
 from sqlalchemy.exc import IntegrityError
@@ -33,6 +35,9 @@ from app.errors import ApiError, InvalidInput, RuleViolation
 from app.models import (
     Budget,
     Category,
+    Holding,
+    Loan,
+    LoanPayment,
     Period,
     PeriodBudget,
     RecurringRule,
@@ -45,13 +50,15 @@ from app.models import (
     iso_utc,
 )
 from app.money import FULL_PERCENT_BP, format_percent, parse_percent
-from app.services import periods, recurring, reminders
+from app.services import loans, periods, recurring, reminders
 from app.services import settings as settings_service
 from app.services.categories import ICON_RE
 
-FORMAT = 2
+FORMAT = 3
 # Columns added after format 1, with the value an older backup gets (v1.4).
 ADDED_IN_2 = {"settings": {"carry_over": "true", "carry_from": ""}}
+# Tables added in format 3 (v1.5); an older backup has none of them, so they import empty.
+NEW_IN_3 = frozenset({"loans", "loan_payments", "holdings"})
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_UNPACKED_BYTES = 200 * 1024 * 1024
 _CHUNK = 1000
@@ -77,6 +84,9 @@ TABLES: tuple[Table, ...] = tuple(
         TransactionTag,
         Reminder,
         ReminderOccurrence,
+        Loan,
+        LoanPayment,
+        Holding,
     )
 )
 
@@ -220,6 +230,9 @@ def read_archive(data: bytes) -> tuple[dict[str, Any], dict[str, list[dict[str, 
         for table in TABLES:
             name = file_name(table)
             if name not in names:
+                if version < 3 and table.name in NEW_IN_3:
+                    tables[table.name] = []
+                    continue
                 raise _fail(name, "missing from the backup")
             text = archive.read(name).decode("utf-8-sig")
             reader = csv.DictReader(io.StringIO(text, newline=""))
@@ -275,6 +288,81 @@ def _first(session: Session, query: Select[Any]) -> Any:
     return session.execute(query.limit(1)).scalar()
 
 
+def _check_loans(session: Session, where: Any) -> None:
+    """EX4: LN1 / LN2 for imported loans, which the table constraints don't cover."""
+    table = _table(Loan)
+    rules: tuple[tuple[Any, str, str, str], ...] = (
+        (
+            and_(
+                Loan.direction == "taken", or_(Loan.category_id.is_(None), Loan.budget_id.is_(None))
+            ),
+            "a taken loan needs a category and a budget",
+            "LN1",
+            "budget_id",
+        ),
+        (
+            and_(
+                Loan.direction == "given",
+                or_(Loan.category_id.is_not(None), Loan.budget_id.is_not(None)),
+            ),
+            "a given loan has no category or budget",
+            "LN1",
+            "budget_id",
+        ),
+        (
+            and_(
+                Loan.repayment == "monthly",
+                or_(
+                    Loan.payment_minor.is_(None),
+                    Loan.end_date.is_(None),
+                    Loan.due_date.is_not(None),
+                ),
+            ),
+            "a monthly loan needs a payment and an end date, and no due date",
+            "LN1",
+            "repayment",
+        ),
+        (
+            and_(
+                Loan.repayment == "one_time",
+                or_(
+                    Loan.due_date.is_(None),
+                    Loan.payment_minor.is_not(None),
+                    Loan.end_date.is_not(None),
+                ),
+            ),
+            "a one-time loan needs a due date only",
+            "LN1",
+            "repayment",
+        ),
+        (
+            Loan.repaid_minor > Loan.amount_minor,
+            "repaid is more than the amount",
+            "LN1",
+            "repaid_minor",
+        ),
+        (
+            or_(Loan.end_date <= Loan.start_date, Loan.due_date <= Loan.start_date),
+            "the end or due date must be after the start date",
+            "LN2",
+            "end_date",
+        ),
+    )
+    for condition, message, code, _field in rules:
+        bad = _first(session, select(Loan.id).where(condition).order_by(Loan.id))
+        if bad is not None:
+            raise _fail(where(table, bad), message, code)
+    wrong_kind = _first(
+        session,
+        select(Loan.id)
+        .join(Category, Category.id == Loan.category_id)
+        .where(Category.kind != "expense")
+        .order_by(Loan.id),
+    )
+    if wrong_kind is not None:
+        raise _fail(where(table, wrong_kind), "the category must be an expense category", "T2")
+
+
 def _check_rules(session: Session, lines: dict[str, dict[Any, int]], today: dt.date) -> None:
     """EX4: the rules the database constraints don't cover."""
 
@@ -293,6 +381,8 @@ def _check_rules(session: Session, lines: dict[str, dict[Any, int]], today: dt.d
         (_table(Category), Category.id, Category.name),
         (_table(Tag), Tag.id, Tag.name),
         (_table(Reminder), Reminder.id, Reminder.name),
+        (_table(Loan), Loan.id, Loan.name),
+        (_table(Holding), Holding.id, Holding.name),
     )
     for table, id_column, name_column in named:
         blank = _first(session, select(id_column).where(func.trim(name_column) == ""))
@@ -373,6 +463,8 @@ def _check_rules(session: Session, lines: dict[str, dict[Any, int]], today: dt.d
             if no_budget is not None:
                 raise _fail(where(table, no_budget), "expenses require a budget", "B6")
 
+    _check_loans(session, where)
+
     schedules: tuple[tuple[Table, Any, Any, Any, str], ...] = (
         (
             _table(RecurringRule),
@@ -422,6 +514,7 @@ def run_import(session: Session, data: bytes, *, today: dt.date, apply: bool) ->
     if apply:
         recurring.generate_all(session, today)
         reminders.open_all(session, today)
+        loans.open_all(session, today)
     return {
         "manifest": manifest,
         "counts": {t.name: {"file": len(raw[t.name]), "current": current[t.name]} for t in TABLES},

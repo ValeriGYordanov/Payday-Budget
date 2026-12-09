@@ -16,6 +16,7 @@ from app.schemas import (
     BudgetUpdate,
     CategoryCreate,
     CategoryUpdate,
+    HoldingBody,
     Kind,
     LoanBody,
     LoanPaymentBody,
@@ -33,6 +34,7 @@ from app.services import (
     budgets,
     categories,
     forecast,
+    holdings,
     loans,
     periods,
     recurring,
@@ -447,6 +449,43 @@ def get_forecast(session: SessionDep, today: TodayDep) -> dict[str, Any]:
 def get_suggestions(category: int, session: SessionDep, today: TodayDep) -> dict[str, Any]:
     """v1.2 §6: budget and descriptions for a new transaction in `category`."""
     return suggestions.for_category(session, category, today)
+
+
+# --- investing and saving (v1.5 §4.3) -------------------------------------------
+
+
+@router.get("/holdings")
+def list_holdings(session: SessionDep) -> dict[str, Any]:
+    return {
+        "items": [holdings.serialize(h) for h in holdings.listing(session)],
+        "totals": holdings.totals(session),
+    }
+
+
+@router.post("/holdings", status_code=201)
+def create_holding(body: HoldingBody, session: SessionDep) -> dict[str, Any]:
+    holding = holdings.create(session, values=body.model_dump())
+    session.commit()
+    return holdings.serialize(holding)
+
+
+@router.get("/holdings/{holding_id}")
+def get_holding(holding_id: int, session: SessionDep) -> dict[str, Any]:
+    return holdings.serialize(holdings.get(session, holding_id))
+
+
+@router.patch("/holdings/{holding_id}")
+def update_holding(holding_id: int, body: HoldingBody, session: SessionDep) -> dict[str, Any]:
+    holding = holdings.update(session, holdings.get(session, holding_id), fields=body.given())
+    session.commit()
+    return holdings.serialize(holding)
+
+
+@router.delete("/holdings/{holding_id}", status_code=204)
+def delete_holding(holding_id: int, session: SessionDep) -> Response:
+    holdings.remove(session, holdings.get(session, holding_id))
+    session.commit()
+    return NO_CONTENT
 
 
 # --- loans (v1.5 §3.3) ----------------------------------------------------------

@@ -9,6 +9,7 @@ import "../pages/page-dashboard";
 import "../pages/page-loans";
 import "../pages/page-periods";
 import "../pages/page-recurring";
+import "../pages/page-savings";
 import "../pages/page-settings";
 import "../pages/page-setup";
 import "../pages/page-tags";
@@ -34,6 +35,7 @@ const PAGES = [
   "tags",
   "recurring",
   "loans",
+  "savings",
   "settings",
 ] as const;
 type PageName = (typeof PAGES)[number];
@@ -312,6 +314,8 @@ export class PbApp extends LitElement {
         return html`<page-recurring .settings=${settings} .revision=${this._revision}></page-recurring>`;
       case "loans":
         return html`<page-loans .settings=${settings} .revision=${this._revision}></page-loans>`;
+      case "savings":
+        return html`<page-savings .settings=${settings} .revision=${this._revision}></page-savings>`;
       case "settings":
         return html`<page-settings .settings=${settings} .revision=${this._revision}></page-settings>`;
       default:

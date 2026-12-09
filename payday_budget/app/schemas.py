@@ -126,6 +126,15 @@ class LoanBody(Body):
     active: bool | None = None
 
 
+class HoldingBody(Body):
+    """v1.5 §4: used for create and update; required fields are checked by the service."""
+
+    kind: Literal["saving", "investing"] | None = None
+    name: str | None = Field(default=None, max_length=NAME_MAX)
+    amount_minor: StrictInt | None = None
+    note: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
+
+
 class LoanPaymentBody(Body):
     """Recording a loan payment: a transaction (taken) or a repayment (given)."""
 

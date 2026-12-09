@@ -140,6 +140,23 @@ export interface Suggestions {
   descriptions: string[];
 }
 
+/** v1.5 §4: a saving or an investment: a name and an amount edited by hand. */
+export type HoldingKind = "saving" | "investing";
+
+export interface Holding {
+  id: number;
+  kind: HoldingKind;
+  name: string;
+  amount_minor: number;
+  note: string | null;
+  updated_at: string;
+}
+
+export interface HoldingList {
+  items: Holding[];
+  totals: { saving_minor: number; investing_minor: number; total_minor: number };
+}
+
 /** v1.5 §3: money you took (you owe) or gave (owed to you). */
 export type LoanDirection = "taken" | "given";
 export type Repayment = "monthly" | "one_time";

@@ -63,6 +63,27 @@ def _populate(api: Api) -> None:
     api.expense(4550, "2026-10-26", category="Food", tags=["groceries", "lidl"])
     api.expense(1, "2026-10-27", budget="Savings", description='Quote "this", and, commas')
     api.rule(anchor_date="2026-10-26")
+    loan = api.post(
+        "/loans",
+        {
+            "direction": "taken",
+            "name": "Car loan",
+            "amount_minor": 120000,
+            "start_date": "2026-09-25",
+            "repayment": "monthly",
+            "payment_minor": 10000,
+            "end_date": "2027-08-25",
+            "category_id": api.category_id("Other"),
+            "budget_id": api.budget_id("Needs"),
+        },
+    )
+    payment = api.get("/loans/payments?status=open")["items"][0]
+    api.post(f"/loans/payments/{payment['id']}/record", {}, expect=200)
+    api.post(f"/loans/{loan['id']}/payments", {"amount_minor": 500})
+    api.post("/holdings", {"kind": "saving", "name": "Emergency fund", "amount_minor": 500000})
+    api.post(
+        "/holdings", {"kind": "investing", "name": "ETF", "amount_minor": 120000, "note": "a, b"}
+    )
     api.post(
         "/reminders",
         {
@@ -109,12 +130,15 @@ def test_EX1_export_contains_every_table_and_a_manifest(ready: Api) -> None:
                 "transaction_tags",
                 "reminders",
                 "reminder_occurrences",
+                "loans",
+                "loan_payments",
+                "holdings",
             )
         ),
     }
     app: Any = ready.client.app
     assert (manifest["format"], manifest["app_version"], manifest["currency"]) == (
-        2,
+        3,
         app.version,
         "EUR",
     )
@@ -205,6 +229,18 @@ def test_EX3_a_bad_file_leaves_the_data_unchanged(ready: Api) -> None:
             "validation_error",
             "categories.csv row 2",
         ),
+        ("loans", lambda r: r[0].update(budget_id=""), "LN1", "loans.csv row 2"),
+        ("loans", lambda r: r[0].update(repaid_minor="999999"), "LN1", "loans.csv row 2"),
+        ("loans", lambda r: r[0].update(end_date="2026-09-01"), "LN2", "loans.csv row 2"),
+        ("loans", lambda r: r[0].update(repayment="one_time"), "LN1", "loans.csv row 2"),
+        ("loans", lambda r: r[0].update(category_id="9999"), "validation_error", "loans.csv row 2"),
+        (
+            "holdings",
+            lambda r: r[0].update(amount_minor="-5"),
+            "validation_error",
+            "holdings.csv row 2",
+        ),
+        ("holdings", lambda r: r[0].update(name=" "), "validation_error", "holdings.csv row 2"),
     ],
 )
 def test_EX4_first_error_names_file_row_and_rule(
@@ -254,7 +290,7 @@ def test_EX5_newer_format_is_rejected(ready: Api) -> None:
         for name in source.namelist():
             content = source.read(name)
             if name == "manifest.json":
-                content = json.dumps({**json.loads(content), "format": 3}).encode()
+                content = json.dumps({**json.loads(content), "format": 4}).encode()
             target.writestr(name, content)
     assert _import(ready, out.getvalue(), confirm=False, expect=422)["code"] == "EX5"
 
@@ -276,3 +312,22 @@ def test_EX6_preview_does_not_run_the_scheduler(ready: Api, other: Api) -> None:
     other.clock.today = dt.date(2026, 11, 20)
     _import(other, backup, confirm=False)
     assert other.get("/setup") == {"setup_completed": False}
+
+
+def test_EX5_format_2_backup_imports_without_loans_and_holdings(ready: Api, other: Api) -> None:
+    """A backup from 1.4 has no loan or holding files: those tables import empty."""
+    _populate(ready)
+    data = _export(ready)
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out, "w") as target:
+        for name in source.namelist():
+            if name in ("loans.csv", "loan_payments.csv", "holdings.csv"):
+                continue
+            content = source.read(name)
+            if name == "manifest.json":
+                content = json.dumps({**json.loads(content), "format": 2}).encode()
+            target.writestr(name, content)
+    result = _import(other, out.getvalue(), confirm=True)
+    assert result["counts"]["loans"] == {"file": 0, "current": 0}
+    assert other.get("/loans")["items"] == [] and other.get("/holdings")["items"] == []
+    assert other.get("/transactions")["total"] == ready.get("/transactions")["total"]
