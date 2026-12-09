@@ -10,7 +10,10 @@ import type {
   BudgetList,
   Category,
   Kind,
+  Loan,
+  LoanPayment,
   ReminderOccurrence,
+  ReminderPrefill,
   Settings,
   Suggestions,
   Tag,
@@ -22,6 +25,17 @@ import { define } from "../define";
 
 /** Fields that show their API error inline; other errors appear above the buttons. */
 const INLINE_FIELDS = ["amount_minor", "category_id", "budget_id", "date"];
+
+/** Recording something into a transaction: a due reminder or a taken loan's payment. */
+interface RecordTarget {
+  title: string;
+  recordUrl: string;
+  /** Set for something that can be closed without recording (the secondary button). */
+  skipUrl: string | null;
+  skipLabel: string;
+  /** The endpoint takes no `kind` (loan payments are always expenses). */
+  kindless?: boolean;
+}
 
 interface FormState {
   kind: Kind;
@@ -42,7 +56,7 @@ export class PbTransactionDialog extends LitElement {
     settings: { attribute: false },
     _open: { state: true },
     _editing: { state: true },
-    _occurrence: { state: true },
+    _target: { state: true },
     _form: { state: true },
     _categories: { state: true },
     _budgets: { state: true },
@@ -55,8 +69,8 @@ export class PbTransactionDialog extends LitElement {
   declare settings: Settings;
   declare _open: boolean;
   declare _editing: Transaction | null;
-  /** v1.2 §4.3: recording a due reminder (pre-filled; Save records, Ignore dismisses). */
-  declare _occurrence: ReminderOccurrence | null;
+  /** Recording a due reminder or loan payment (pre-filled; Save records, the other closes it). */
+  declare _target: RecordTarget | null;
   declare _form: FormState;
   declare _categories: Category[];
   declare _budgets: Budget[];
@@ -72,7 +86,7 @@ export class PbTransactionDialog extends LitElement {
     super();
     this._open = false;
     this._editing = null;
-    this._occurrence = null;
+    this._target = null;
     this._form = this.emptyForm();
     this._categories = [];
     this._budgets = [];
@@ -120,7 +134,7 @@ export class PbTransactionDialog extends LitElement {
   /** Open for a new transaction, or to edit `transaction`. */
   async show(transaction: Transaction | null = null) {
     this._editing = transaction;
-    this._occurrence = null;
+    this._target = null;
     this._suggestions = null;
     this.suggestionFor = "";
     this._error = "";
@@ -142,9 +156,52 @@ export class PbTransactionDialog extends LitElement {
 
   /** Open pre-filled from a due reminder; the budget comes from the reminder, if it has one. */
   async showReminder(occurrence: ReminderOccurrence) {
-    const p = occurrence.prefill;
+    await this.showPrefilled(occurrence.prefill, {
+      title: occurrence.name,
+      recordUrl: `reminders/occurrences/${occurrence.id}/record`,
+      skipUrl: `reminders/occurrences/${occurrence.id}/dismiss`,
+      skipLabel: t("reminders.ignore"),
+    });
+  }
+
+  /** v1.5 LN4: a taken loan's due payment, as the expense it will be. */
+  async showLoanPayment(payment: LoanPayment) {
+    await this.showPrefilled(payment.prefill as ReminderPrefill, {
+      title: payment.loan_name,
+      recordUrl: `loans/payments/${payment.id}/record`,
+      skipUrl: `loans/payments/${payment.id}/skip`,
+      skipLabel: t("loans.skip"),
+      kindless: true,
+    });
+  }
+
+  /** v1.5 LN7: an extra payment on a taken loan; the amount is yours to enter. */
+  async showLoanExtra(loan: Loan, today: string) {
+    await this.showPrefilled(
+      {
+        kind: "expense",
+        amount_minor: null,
+        category_id: loan.category_id,
+        category_name: loan.category_name,
+        budget_id: loan.budget_id,
+        budget_name: loan.budget_name,
+        date: today,
+        description: loan.name,
+        tags: [],
+      },
+      {
+        title: loan.name,
+        recordUrl: `loans/${loan.id}/payments`,
+        skipUrl: null,
+        skipLabel: "",
+        kindless: true,
+      },
+    );
+  }
+
+  private async showPrefilled(p: ReminderPrefill, target: RecordTarget) {
     this._editing = null;
-    this._occurrence = occurrence;
+    this._target = target;
     this._error = "";
     this._errorField = "";
     this._form = {
@@ -237,7 +294,7 @@ export class PbTransactionDialog extends LitElement {
       this._errorField = "amount_minor";
       return;
     }
-    const body = {
+    const { kind, ...rest } = {
       kind: f.kind,
       amount_minor: amount,
       category_id: f.categoryId ? Number(f.categoryId) : null,
@@ -249,10 +306,12 @@ export class PbTransactionDialog extends LitElement {
         .map((s) => s.trim())
         .filter(Boolean),
     };
+    // A loan payment is always an expense: its endpoint takes no `kind`.
+    const body = this._target?.kindless ? rest : { kind, ...rest };
     this._busy = true;
     try {
       if (this._editing) await api.patch(`transactions/${this._editing.id}`, body);
-      else if (this._occurrence) await api.post(`reminders/occurrences/${this._occurrence.id}/record`, body);
+      else if (this._target) await api.post(this._target.recordUrl, body);
       else await api.post("transactions", body);
       this.finish();
     } catch (err) {
@@ -273,10 +332,10 @@ export class PbTransactionDialog extends LitElement {
     }
   }
 
-  private async ignoreReminder() {
-    if (!this._occurrence) return;
+  private async skipTarget() {
+    if (!this._target?.skipUrl) return;
     try {
-      await api.post(`reminders/occurrences/${this._occurrence.id}/dismiss`, {});
+      await api.post(this._target.skipUrl, {});
       this.finish();
     } catch (err) {
       this._error = errorMessage(err);
@@ -307,7 +366,7 @@ export class PbTransactionDialog extends LitElement {
     const decimals = this.settings?.minor_unit ?? 2;
     return html`
       <pb-dialog
-        .heading=${this._editing ? t("tx.edit") : this._occurrence ? this._occurrence.name : t("tx.add")}
+        .heading=${this._editing ? t("tx.edit") : this._target ? this._target.title : t("tx.add")}
         .open=${this._open}
         @closed=${() => (this._open = false)}
       >
@@ -422,8 +481,8 @@ export class PbTransactionDialog extends LitElement {
                   </button>
                   <span class="spacer"></span>`
               : nothing}
-            ${this._occurrence
-              ? html`<button type="button" @click=${this.ignoreReminder}>${t("reminders.ignore")}</button>
+            ${this._target?.skipUrl
+              ? html`<button type="button" @click=${this.skipTarget}>${this._target.skipLabel}</button>
                   <span class="spacer"></span>`
               : nothing}
             <button type="button" @click=${() => (this._open = false)}>${t("common.cancel")}</button>

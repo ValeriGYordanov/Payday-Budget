@@ -15,10 +15,14 @@ from app.errors import NotFound
 from app.models import (
     EXPENSE,
     INCOME,
+    OPEN,
     POSITIVE,
     RECORDED,
+    TAKEN,
     Budget,
     Category,
+    Loan,
+    LoanPayment,
     Period,
     RecurringRule,
     Reminder,
@@ -26,7 +30,7 @@ from app.models import (
     Transaction,
 )
 from app.money import parse_percent, round_half_up_div, target_minor
-from app.services import periods, reports, settings
+from app.services import loans, periods, reports, settings
 
 BASIS_PERIODS = 3  # SPEC-1.3 D2: closed periods behind the flexible-spending average
 
@@ -179,7 +183,27 @@ def _known_items(session: Session, today: dt.date, payday: dt.date) -> list[Item
                     estimated,
                 )
             )
+    items.extend(_loan_items(session, first, last))
     items.sort(key=lambda i: (not i.due, i.date, i.name))
+    return items
+
+
+def _loan_items(session: Session, first: dt.date, last: dt.date) -> list[Item]:
+    """LN11: payments of taken loans: open ones, and scheduled ones before the payday.
+    Given loans are not counted (D2)."""
+    items: list[Item] = []
+    for loan in session.scalars(select(Loan).where(Loan.direction == TAKEN, Loan.active.is_(True))):
+        amount = loans.default_amount(session, loan)
+        open_payments = session.scalars(
+            select(LoanPayment).where(LoanPayment.loan_id == loan.id, LoanPayment.status == OPEN)
+        )
+        for payment in open_payments:
+            assert payment.due_date is not None  # extra payments are recorded at once
+            items.append(
+                Item(payment.due_date, loan.name, EXPENSE, amount, loan.budget_id, "loan", True)
+            )
+        for day in loans.due_dates(loan, first, last):
+            items.append(Item(day, loan.name, EXPENSE, amount, loan.budget_id, "loan", False))
     return items
 
 

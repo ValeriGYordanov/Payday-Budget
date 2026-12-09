@@ -140,6 +140,47 @@ export interface Suggestions {
   descriptions: string[];
 }
 
+/** v1.5 §3: money you took (you owe) or gave (owed to you). */
+export type LoanDirection = "taken" | "given";
+export type Repayment = "monthly" | "one_time";
+
+export interface Loan {
+  id: number;
+  direction: LoanDirection;
+  name: string;
+  amount_minor: number;
+  repaid_minor: number;
+  start_date: string;
+  repayment: Repayment;
+  payment_minor: number | null;
+  end_date: string | null;
+  due_date: string | null;
+  category_id: number | null;
+  category_name: string | null;
+  budget_id: number | null;
+  budget_name: string | null;
+  note: string | null;
+  active: boolean;
+  paid_minor: number;
+  remaining_minor: number;
+  next_due: string | null;
+}
+
+export interface LoanPayment {
+  id: number;
+  loan_id: number;
+  loan_name: string;
+  direction: LoanDirection;
+  due_date: string | null;
+  status: "open" | "paid" | "received" | "skipped";
+  amount_minor: number | null;
+  paid_date: string | null;
+  transaction_id: number | null;
+  notified_at: string | null;
+  /** For an open payment: taken = the expense to record, given = {amount_minor, date}. */
+  prefill: ({ amount_minor: number; date: string } & Partial<ReminderPrefill>) | null;
+}
+
 /** v1.3 forecast for the current period (F1-F9). */
 export interface ForecastBudget {
   budget_id: number;
@@ -160,7 +201,7 @@ export interface UpcomingItem {
   amount_minor: number | null;
   budget_id: number | null;
   budget_name: string | null;
-  source: "recurring" | "reminder";
+  source: "recurring" | "reminder" | "loan";
   due: boolean;
   estimated: boolean;
 }

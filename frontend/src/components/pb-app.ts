@@ -6,6 +6,7 @@ import { errorMessage } from "../page";
 import "../pages/page-budgets";
 import "../pages/page-categories";
 import "../pages/page-dashboard";
+import "../pages/page-loans";
 import "../pages/page-periods";
 import "../pages/page-recurring";
 import "../pages/page-settings";
@@ -13,8 +14,12 @@ import "../pages/page-setup";
 import "../pages/page-tags";
 import "../pages/page-transactions";
 import { shared } from "../styles";
-import type { ReminderOccurrence, Settings, Transaction } from "../types";
+import { todayIso } from "../dates";
+import type { Loan, LoanPayment, ReminderOccurrence, Settings, Transaction } from "../types";
 import "./pb-icon";
+import "./pb-loan-payments";
+import type { PbLoanReceivedDialog } from "./pb-loan-received-dialog";
+import "./pb-loan-received-dialog";
 import "./pb-reminders";
 import type { PbTransactionDialog } from "./pb-transaction-dialog";
 import "./pb-transaction-dialog";
@@ -28,6 +33,7 @@ const PAGES = [
   "categories",
   "tags",
   "recurring",
+  "loans",
   "settings",
 ] as const;
 type PageName = (typeof PAGES)[number];
@@ -46,6 +52,7 @@ export class PbApp extends LitElement {
     _menuOpen: { state: true },
     _message: { state: true },
     _reminders: { state: true },
+    _loanPayments: { state: true },
   };
   declare _settings: Settings | null;
   declare _page: PageName;
@@ -53,6 +60,7 @@ export class PbApp extends LitElement {
   declare _menuOpen: boolean;
   declare _message: string;
   declare _reminders: ReminderOccurrence[];
+  declare _loanPayments: LoanPayment[];
 
   private unsubscribe?: () => void;
   private refreshTimer?: number;
@@ -69,6 +77,7 @@ export class PbApp extends LitElement {
     this._menuOpen = false;
     this._message = "";
     this._reminders = [];
+    this._loanPayments = [];
   }
 
   static override styles = [
@@ -193,6 +202,7 @@ export class PbApp extends LitElement {
     window.addEventListener("hashchange", this.onHash);
     void this.loadSettings();
     void this.loadReminders();
+    void this.loadLoanPayments();
     this.unsubscribe = onChanged(() => this.refresh());
   }
 
@@ -219,6 +229,43 @@ export class PbApp extends LitElement {
     }
   }
 
+  /** Open loan payments for the banner (v1.5 P3). */
+  private async loadLoanPayments() {
+    try {
+      this._loanPayments = (await api.get<{ items: LoanPayment[] }>("loans/payments?status=open")).items;
+    } catch {
+      this._loanPayments = [];
+    }
+  }
+
+  /** Paid (taken: the expense form) or Received (given: amount and date). */
+  private recordLoanPayment(payment: LoanPayment) {
+    if (payment.direction === "taken") {
+      void this.renderRoot.querySelector<PbTransactionDialog>("pb-transaction-dialog")?.showLoanPayment(payment);
+      return;
+    }
+    this.renderRoot
+      .querySelector<PbLoanReceivedDialog>("pb-loan-received-dialog")
+      ?.show(
+        payment.loan_name,
+        `loans/payments/${payment.id}/record`,
+        `loans/payments/${payment.id}/skip`,
+        payment.prefill?.amount_minor ?? null,
+        payment.prefill?.date ?? todayIso(),
+      );
+  }
+
+  /** An extra payment on a loan (LN7). */
+  private addLoanPayment(loan: Loan) {
+    if (loan.direction === "taken") {
+      void this.renderRoot.querySelector<PbTransactionDialog>("pb-transaction-dialog")?.showLoanExtra(loan, todayIso());
+      return;
+    }
+    this.renderRoot
+      .querySelector<PbLoanReceivedDialog>("pb-loan-received-dialog")
+      ?.show(loan.name, `loans/${loan.id}/payments`, null, null, todayIso());
+  }
+
   private recordReminder(occurrence: ReminderOccurrence) {
     const dialog = this.renderRoot.querySelector<PbTransactionDialog>("pb-transaction-dialog");
     void dialog?.showReminder(occurrence);
@@ -231,6 +278,7 @@ export class PbApp extends LitElement {
       this._revision += 1;
       void this.loadSettings();
       void this.loadReminders();
+      void this.loadLoanPayments();
     }, 150);
   }
 
@@ -262,6 +310,8 @@ export class PbApp extends LitElement {
         return html`<page-tags .settings=${settings} .revision=${this._revision}></page-tags>`;
       case "recurring":
         return html`<page-recurring .settings=${settings} .revision=${this._revision}></page-recurring>`;
+      case "loans":
+        return html`<page-loans .settings=${settings} .revision=${this._revision}></page-loans>`;
       case "settings":
         return html`<page-settings .settings=${settings} .revision=${this._revision}></page-settings>`;
       default:
@@ -312,10 +362,17 @@ export class PbApp extends LitElement {
         @pb-error=${(e: CustomEvent<string>) => this.showMessage(e.detail)}
         @pb-changed=${() => this.refresh()}
         @pb-record-reminder=${(e: CustomEvent<ReminderOccurrence>) => this.recordReminder(e.detail)}
+        @pb-record-loan-payment=${(e: CustomEvent<LoanPayment>) => this.recordLoanPayment(e.detail)}
+        @pb-add-loan-payment=${(e: CustomEvent<Loan>) => this.addLoanPayment(e.detail)}
       >
-        ${this._reminders.length && this._page !== "recurring"
+        ${(this._reminders.length && this._page !== "recurring") || (this._loanPayments.length && this._page !== "loans")
           ? html`<div class="card reminders">
-              <pb-reminders .settings=${settings} .items=${this._reminders} .max=${3}></pb-reminders>
+              ${this._reminders.length && this._page !== "recurring"
+                ? html`<pb-reminders .settings=${settings} .items=${this._reminders} .max=${3}></pb-reminders>`
+                : nothing}
+              ${this._loanPayments.length && this._page !== "loans"
+                ? html`<pb-loan-payments .settings=${settings} .items=${this._loanPayments} .max=${3}></pb-loan-payments>`
+                : nothing}
             </div>`
           : nothing}
         ${this.renderPage(settings)}
@@ -327,6 +384,7 @@ export class PbApp extends LitElement {
         .settings=${settings}
         @pb-changed=${() => this.refresh()}
       ></pb-transaction-dialog>
+      <pb-loan-received-dialog .settings=${settings} @pb-changed=${() => this.refresh()}></pb-loan-received-dialog>
       ${message}
     `;
   }

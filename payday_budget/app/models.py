@@ -34,6 +34,18 @@ OPEN = "open"
 RECORDED = "recorded"
 DISMISSED = "dismissed"
 
+# v1.5 loans
+TAKEN = "taken"
+GIVEN = "given"
+LOAN_DIRECTIONS = (TAKEN, GIVEN)
+MONTHLY = "monthly"
+ONE_TIME = "one_time"
+PAID = "paid"
+RECEIVED = "received"
+SKIPPED = "skipped"
+SAVING = "saving"
+INVESTING = "investing"
+
 DESCRIPTION_MAX = 500
 NAME_MAX = 100
 
@@ -256,3 +268,72 @@ class ReminderOccurrence(Base):
     )
     notified_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Loan(Base):
+    """v1.5 §3: money taken (you owe) or given (owed to you), repaid monthly or in one go."""
+
+    __tablename__ = "loans"
+    __table_args__ = (
+        CheckConstraint("direction IN ('taken', 'given')", name="direction"),
+        CheckConstraint("repayment IN ('monthly', 'one_time')", name="repayment"),
+        CheckConstraint("amount_minor > 0", name="amount_positive"),
+        CheckConstraint("repaid_minor >= 0", name="repaid_not_negative"),
+        CheckConstraint("payment_minor IS NULL OR payment_minor > 0", name="payment_positive"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    direction: Mapped[str] = mapped_column(String(5))
+    name: Mapped[str] = mapped_column(String(NAME_MAX))
+    amount_minor: Mapped[int] = mapped_column(Integer)
+    repaid_minor: Mapped[int] = mapped_column(Integer, default=0)
+    start_date: Mapped[dt.date] = mapped_column(Date)
+    repayment: Mapped[str] = mapped_column(String(8))
+    payment_minor: Mapped[int | None] = mapped_column(Integer)
+    end_date: Mapped[dt.date | None] = mapped_column(Date)
+    due_date: Mapped[dt.date | None] = mapped_column(Date)
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"))
+    budget_id: Mapped[int | None] = mapped_column(ForeignKey("budgets.id"))
+    note: Mapped[str | None] = mapped_column(String(DESCRIPTION_MAX))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_opened_date: Mapped[dt.date | None] = mapped_column(Date)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LoanPayment(Base):
+    __tablename__ = "loan_payments"
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'paid', 'received', 'skipped')", name="status"),
+        UniqueConstraint("loan_id", "due_date", name="ux_loan_payments_due"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    loan_id: Mapped[int] = mapped_column(ForeignKey("loans.id", ondelete="CASCADE"))
+    due_date: Mapped[dt.date | None] = mapped_column(Date)  # NULL: an extra payment
+    status: Mapped[str] = mapped_column(String(8), default=OPEN)
+    amount_minor: Mapped[int | None] = mapped_column(Integer)
+    paid_date: Mapped[dt.date | None] = mapped_column(Date)
+    transaction_id: Mapped[int | None] = mapped_column(
+        ForeignKey("transactions.id", ondelete="SET NULL")
+    )
+    notified_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Holding(Base):
+    """v1.5 §4: a saving or an investment, a name and an amount edited by hand."""
+
+    __tablename__ = "holdings"
+    __table_args__ = (
+        CheckConstraint("kind IN ('saving', 'investing')", name="kind"),
+        CheckConstraint("amount_minor >= 0", name="amount_not_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(9))
+    name: Mapped[str] = mapped_column(String(NAME_MAX))
+    amount_minor: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(String(DESCRIPTION_MAX))
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )

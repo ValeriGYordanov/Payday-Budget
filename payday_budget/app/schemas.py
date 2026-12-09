@@ -108,6 +108,35 @@ class ReminderBody(Body):
     active: bool | None = None
 
 
+class LoanBody(Body):
+    """v1.5 §3: used for create and update; required fields are checked by the service."""
+
+    direction: Literal["taken", "given"] | None = None
+    name: str | None = Field(default=None, max_length=NAME_MAX)
+    amount_minor: StrictInt | None = None
+    repaid_minor: StrictInt | None = None
+    start_date: dt.date | None = None
+    repayment: str | None = None
+    payment_minor: StrictInt | None = None
+    end_date: dt.date | None = None
+    due_date: dt.date | None = None
+    category_id: int | None = None
+    budget_id: int | None = None
+    note: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
+    active: bool | None = None
+
+
+class LoanPaymentBody(Body):
+    """Recording a loan payment: a transaction (taken) or a repayment (given)."""
+
+    amount_minor: StrictInt | None = None
+    date: dt.date | None = None
+    category_id: int | None = None
+    budget_id: int | None = None
+    description: str | None = Field(default=None, max_length=DESCRIPTION_MAX)
+    tags: list[str] | None = None
+
+
 class SettingsUpdate(Body):
     currency: str | None = None
     confirm: bool = False

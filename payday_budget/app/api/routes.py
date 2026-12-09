@@ -17,6 +17,8 @@ from app.schemas import (
     CategoryCreate,
     CategoryUpdate,
     Kind,
+    LoanBody,
+    LoanPaymentBody,
     PeriodCreate,
     PeriodUpdate,
     RecurringBody,
@@ -31,6 +33,7 @@ from app.services import (
     budgets,
     categories,
     forecast,
+    loans,
     periods,
     recurring,
     reminders,
@@ -444,6 +447,115 @@ def get_forecast(session: SessionDep, today: TodayDep) -> dict[str, Any]:
 def get_suggestions(category: int, session: SessionDep, today: TodayDep) -> dict[str, Any]:
     """v1.2 §6: budget and descriptions for a new transaction in `category`."""
     return suggestions.for_category(session, category, today)
+
+
+# --- loans (v1.5 §3.3) ----------------------------------------------------------
+# Payment routes come first: "/loans/payments" must not match "/loans/{id}".
+
+
+@router.get("/loans/payments")
+def list_loan_payments(
+    session: SessionDep, today: TodayDep, status: str | None = None
+) -> dict[str, Any]:
+    return {
+        "items": [
+            loans.serialize_payment(session, p, today) for p in loans.payments(session, status)
+        ]
+    }
+
+
+@router.post("/loans/payments/{payment_id}/record")
+def record_loan_payment(
+    payment_id: int,
+    body: LoanPaymentBody,
+    session: SessionDep,
+    actor: ActorDep,
+    today: TodayDep,
+) -> dict[str, Any]:
+    payment = loans.record(
+        session,
+        loans.get_payment(session, payment_id),
+        fields=body.given(),
+        actor=actor,
+        today=today,
+    )
+    session.commit()
+    return loans.serialize_payment(session, payment, today)
+
+
+@router.post("/loans/payments/{payment_id}/skip")
+def skip_loan_payment(payment_id: int, session: SessionDep, today: TodayDep) -> dict[str, Any]:
+    payment = loans.skip(session, loans.get_payment(session, payment_id))
+    session.commit()
+    return loans.serialize_payment(session, payment, today)
+
+
+@router.post("/loans/payments/{payment_id}/notified")
+def notified_loan_payment(payment_id: int, session: SessionDep, today: TodayDep) -> dict[str, Any]:
+    payment = loans.mark_notified(session, loans.get_payment(session, payment_id))
+    session.commit()
+    return loans.serialize_payment(session, payment, today)
+
+
+@router.get("/loans")
+def list_loans(session: SessionDep, today: TodayDep) -> dict[str, Any]:
+    return {"items": [loans.serialize(session, loan, today) for loan in loans.listing(session)]}
+
+
+@router.post("/loans", status_code=201)
+def create_loan(body: LoanBody, session: SessionDep, today: TodayDep) -> dict[str, Any]:
+    loan = loans.create(session, values=body.model_dump(), today=today)
+    session.commit()
+    return loans.serialize(session, loan, today)
+
+
+@router.get("/loans/{loan_id}")
+def get_loan(loan_id: int, session: SessionDep, today: TodayDep) -> dict[str, Any]:
+    return loans.serialize(session, loans.get(session, loan_id), today)
+
+
+@router.patch("/loans/{loan_id}")
+def update_loan(
+    loan_id: int, body: LoanBody, session: SessionDep, today: TodayDep
+) -> dict[str, Any]:
+    loan = loans.update(session, loans.get(session, loan_id), fields=body.given(), today=today)
+    session.commit()
+    return loans.serialize(session, loan, today)
+
+
+@router.delete("/loans/{loan_id}", status_code=204)
+def delete_loan(loan_id: int, session: SessionDep) -> Response:
+    loans.remove(session, loans.get(session, loan_id))
+    session.commit()
+    return NO_CONTENT
+
+
+@router.get("/loans/{loan_id}/payments")
+def list_payments_of_loan(
+    loan_id: int, session: SessionDep, today: TodayDep, status: str | None = None
+) -> dict[str, Any]:
+    loan = loans.get(session, loan_id)
+    return {
+        "items": [
+            loans.serialize_payment(session, p, today)
+            for p in loans.payments(session, status, loan.id)
+        ]
+    }
+
+
+@router.post("/loans/{loan_id}/payments", status_code=201)
+def add_loan_payment(
+    loan_id: int,
+    body: LoanPaymentBody,
+    session: SessionDep,
+    actor: ActorDep,
+    today: TodayDep,
+) -> dict[str, Any]:
+    payment = loans.add_extra(
+        session, loans.get(session, loan_id), fields=body.given(), actor=actor, today=today
+    )
+    session.commit()
+    return loans.serialize_payment(session, payment, today)
 
 
 # --- reminders (v1.2 §4.3) ------------------------------------------------------

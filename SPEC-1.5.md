@@ -27,8 +27,8 @@
 
 | Table | Fields |
 |---|---|
-| `loans` | `id`, `direction` (`taken`\|`given`), `name` (≤ 100; the bank or the person), `amount_minor` > 0, `repaid_minor` ≥ 0 (already repaid before using the app), `start_date`, `repayment` (`monthly`\|`one_time`), `payment_minor` NULL (monthly), `end_date` NULL (monthly: the last payment date), `due_date` NULL (one-time), `category_id` NULL, `budget_id` NULL (taken loans only), `note` NULL (≤ 500), `active`, `last_opened_date` NULL, `created_at` |
-| `loan_payments` | `id`, `loan_id`, `due_date` NULL (NULL for an extra payment), `status` (`open`\|`paid`\|`received`\|`skipped`), `amount_minor` NULL until recorded, `paid_date` NULL, `transaction_id` NULL (taken loans), `created_at` — UNIQUE (`loan_id`, `due_date`) |
+| `loans` | `id`, `direction` (`taken`\|`given`), `name` (≤ 100; the bank or the person), `amount_minor` > 0, `repaid_minor` ≥ 0 and ≤ `amount_minor` (already repaid before using the app), `start_date`, `repayment` (`monthly`\|`one_time`), `payment_minor` NULL (monthly), `end_date` NULL (monthly: the last payment date), `due_date` NULL (one-time), `category_id` NULL, `budget_id` NULL (taken loans only), `note` NULL (≤ 500), `active`, `last_opened_date` NULL, `created_at` |
+| `loan_payments` | `id`, `loan_id`, `due_date` NULL (NULL for an extra payment), `status` (`open`\|`paid`\|`received`\|`skipped`), `amount_minor` NULL until recorded, `paid_date` NULL, `transaction_id` NULL (taken loans), `notified_at` NULL, `created_at` — UNIQUE (`loan_id`, `due_date`) |
 
 ### 3.2 Rules
 
@@ -52,7 +52,7 @@
 - **LN6** **Skip** closes a due payment without recording anything (`skipped`). Closed payments
   never reopen; deleting the transaction does not reopen them (as RM4).
 - **LN7** An **extra payment** (no due date) can be added to any loan at any time, with the same
-  recording as LN4 / LN5.
+  recording as LN4 / LN5; its amount must be given.
 - **LN8** **Remaining** = max(0, `amount` − `repaid` − recorded payments). A loan becomes
   inactive when nothing remains (P7); an inactive loan opens no more payments, and can be
   reopened by editing it.

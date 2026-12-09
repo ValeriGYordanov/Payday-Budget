@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.services import recurring, reminders
+from app.services import loans, recurring, reminders
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -38,15 +38,23 @@ def seconds_until(target: dt.datetime, now: dt.datetime) -> float:
 
 
 def run_once(factory: sessionmaker[Session], today: Callable[[], dt.date]) -> int:
-    """Generate all due recurring transactions and open due reminders, in one transaction.
+    """Generate due recurring transactions and open due reminders and loan payments.
+
+    All in one transaction.
 
     Returns the number of transactions created."""
     with factory() as session:
         day = today()
         created = recurring.generate_all(session, day)
         opened = reminders.open_all(session, day)
+        due_loans = loans.open_all(session, day)
         session.commit()
-    _LOGGER.info("Scheduler created %d transaction(s) and opened %d reminder(s)", created, opened)
+    _LOGGER.info(
+        "Scheduler created %d transaction(s), opened %d reminder(s) and %d loan payment(s)",
+        created,
+        opened,
+        due_loans,
+    )
     return created
 
 
