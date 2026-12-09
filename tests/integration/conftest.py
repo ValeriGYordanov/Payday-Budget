@@ -62,6 +62,64 @@ def budget_row(
     }
 
 
+def loan(
+    loan_id: int,
+    direction: str,
+    name: str,
+    amount: int,
+    *,
+    paid: int = 0,
+    next_due: str | None = "2026-12-05",
+    active: bool = True,
+) -> dict[str, Any]:
+    return {
+        "id": loan_id,
+        "direction": direction,
+        "name": name,
+        "amount_minor": amount,
+        "repaid_minor": 0,
+        "start_date": "2026-09-05",
+        "repayment": "monthly",
+        "payment_minor": 10000,
+        "end_date": "2027-09-05",
+        "due_date": None,
+        "category_id": 11 if direction == "taken" else None,
+        "category_name": "Food" if direction == "taken" else None,
+        "budget_id": 1 if direction == "taken" else None,
+        "budget_name": "Needs" if direction == "taken" else None,
+        "note": None,
+        "active": active,
+        "paid_minor": paid,
+        "remaining_minor": max(0, amount - paid),
+        "next_due": next_due,
+    }
+
+
+def loan_payment(
+    payment_id: int,
+    loan_id: int,
+    loan_name: str,
+    direction: str,
+    due_date: str,
+    amount_minor: int | None = 10000,
+    *,
+    notified: bool = False,
+) -> dict[str, Any]:
+    return {
+        "id": payment_id,
+        "loan_id": loan_id,
+        "loan_name": loan_name,
+        "direction": direction,
+        "due_date": due_date,
+        "status": "open",
+        "amount_minor": None,
+        "paid_date": None,
+        "transaction_id": None,
+        "notified_at": "2026-11-01T08:00:00+00:00" if notified else None,
+        "prefill": {"amount_minor": amount_minor, "date": due_date},
+    }
+
+
 def category(
     category_id: int, name: str, kind: str, icon: str, *, archived: bool = False, count: int = 0
 ) -> dict[str, Any]:
@@ -272,6 +330,9 @@ class FakeAddon:
         self.transactions: dict[int, dict[str, Any]] = {
             7: {"id": 7, "kind": "expense", "budget_id": 1, "category_id": 11}
         }
+        self.loans: list[dict[str, Any]] = []
+        self.loan_payments: list[dict[str, Any]] = []
+        self.holdings: list[dict[str, Any]] = []
         self.calls: list[dict[str, Any]] = []
         self.unreachable = False
         self.errors: dict[tuple[str, str], Exception] = {}
@@ -305,6 +366,20 @@ class FakeAddon:
             if path.startswith("reminders/occurrences/"):
                 found = next(o for o in self.occurrences if o["id"] == int(path.split("/")[2]))
                 return copy.deepcopy(found)
+            if path == "loans":
+                return {"items": copy.deepcopy(self.loans)}
+            if path == "loans/payments":
+                assert params.get("status") == "open"
+                return {"items": copy.deepcopy(self.loan_payments)}
+            if path == "holdings":
+                totals = {
+                    f"{kind}_minor": sum(
+                        h["amount_minor"] for h in self.holdings if h["kind"] == kind
+                    )
+                    for kind in ("saving", "investing")
+                }
+                totals["total_minor"] = totals["saving_minor"] + totals["investing_minor"]
+                return {"items": copy.deepcopy(self.holdings), "totals": totals}
             if path == "forecast":
                 if self.summary is None:
                     raise ApiError(404, "not_found", "Current period not found", "period")
@@ -350,6 +425,12 @@ class FakeAddon:
                 return copy.deepcopy(found)
             self.occurrences.remove(found)  # record / dismiss close it
             return {"id": 120} if action == "record" else {**found, "status": "dismissed"}
+        if method == "POST" and path.startswith("loans/payments/"):
+            _, _, payment_id, action = path.split("/")
+            found = next(p for p in self.loan_payments if p["id"] == int(payment_id))
+            assert action == "notified"
+            found["notified_at"] = "2026-11-02T10:00:00+00:00"
+            return copy.deepcopy(found)
         if method == "POST" and path == "categories":
             self.categories.append(category(40, json["name"], json["kind"], json["icon"]))
             return copy.deepcopy(self.categories[-1])

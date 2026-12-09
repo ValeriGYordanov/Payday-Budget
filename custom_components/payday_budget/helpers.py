@@ -176,6 +176,52 @@ def reminder_item(occurrence: dict[str, Any], currency: str, minor_unit: int) ->
     }
 
 
+def loan_item(loan: dict[str, Any], currency: str, minor_unit: int) -> dict[str, Any]:
+    """A loan for the sensor (v1.5 §3.4); money as an exact decimal string."""
+    return {
+        "id": loan["id"],
+        "direction": loan["direction"],
+        "name": loan["name"],
+        "amount": to_str(loan["amount_minor"], minor_unit),
+        "paid": to_str(loan["paid_minor"], minor_unit),
+        "remaining": to_str(loan["remaining_minor"], minor_unit),
+        "currency": currency,
+        "repayment": loan["repayment"],
+        "next_due": loan["next_due"],
+        "start_date": loan["start_date"],
+        "end_date": loan["end_date"],
+        "due_date": loan["due_date"],
+        "active": loan["active"],
+    }
+
+
+def loan_payment_item(payment: dict[str, Any], currency: str, minor_unit: int) -> dict[str, Any]:
+    """An open loan payment for the sensor (v1.5 §3.4); money as a decimal string."""
+    prefill = payment["prefill"] or {}
+    amount = prefill.get("amount_minor")
+    return {
+        "id": payment["id"],
+        "loan_id": payment["loan_id"],
+        "loan": payment["loan_name"],
+        "direction": payment["direction"],
+        "due_date": payment["due_date"],
+        "amount": None if amount is None else to_str(amount, minor_unit),
+        "currency": currency,
+    }
+
+
+def holding_item(entry: dict[str, Any], currency: str, minor_unit: int) -> dict[str, Any]:
+    """A saving or investing entry for the sensor (v1.5 §4.3); money as a decimal string."""
+    return {
+        "id": entry["id"],
+        "kind": entry["kind"],
+        "name": entry["name"],
+        "amount": to_str(entry["amount_minor"], minor_unit),
+        "currency": currency,
+        "note": entry["note"],
+    }
+
+
 def transaction_item(transaction: dict[str, Any], currency: str, minor_unit: int) -> dict[str, Any]:
     """A transaction in the v1.1 §4.1 shape; money as an exact decimal string (RT2)."""
     return {

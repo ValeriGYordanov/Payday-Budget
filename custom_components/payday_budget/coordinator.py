@@ -32,6 +32,9 @@ class PaydayBudgetData:
     current_count: int | None  # transactions in the current period; None without one
     reminders: list[dict[str, Any]]  # open reminder occurrences (v1.2 §4.4)
     forecast: dict[str, Any] | None  # v1.3; None without a current period
+    loans: list[dict[str, Any]]  # v1.5 §3.4
+    loan_payments: list[dict[str, Any]]  # open (due) loan payments
+    holdings: dict[str, Any]  # v1.5 §4.3: {"items": [...], "totals": {...}}
 
     @property
     def currency(self) -> str:
@@ -77,6 +80,9 @@ class PaydayBudgetCoordinator(DataUpdateCoordinator[PaydayBudgetData]):
                 categories,
                 recent,
                 reminders,
+                loans,
+                loan_payments,
+                holdings,
             ) = await asyncio.gather(
                 self.client.get("settings"),
                 self.client.get("budgets"),
@@ -85,6 +91,9 @@ class PaydayBudgetCoordinator(DataUpdateCoordinator[PaydayBudgetData]):
                 self.client.get("categories"),
                 self.client.get("transactions", limit=RECENT_LIMIT),
                 self.client.get("reminders/occurrences", status="open"),
+                self.client.get("loans"),
+                self.client.get("loans/payments", status="open"),
+                self.client.get("holdings"),
             )
             try:
                 summary, current, forecast = await asyncio.gather(
@@ -111,6 +120,9 @@ class PaydayBudgetCoordinator(DataUpdateCoordinator[PaydayBudgetData]):
             current_count=None if current is None else int(current["total"]),
             reminders=reminders["items"],
             forecast=forecast,
+            loans=loans["items"],
+            loan_payments=loan_payments["items"],
+            holdings=holdings,
         )
 
     async def listen(self) -> None:

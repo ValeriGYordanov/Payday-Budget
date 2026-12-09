@@ -401,6 +401,87 @@ async def test_end_to_end_reminders(hass: HomeAssistant, real_addon: RealAddon) 
     await hass.async_block_till_done()
 
 
+async def test_end_to_end_loans_and_savings(hass: HomeAssistant, real_addon: RealAddon) -> None:
+    """v1.5: loan and saving sensors, and a due loan payment notified once, on the real add-on."""
+    from homeassistant.components.persistent_notification import (
+        _async_get_or_create_notifications,
+    )
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    from custom_components.payday_budget.const import CONF_NOTIFY_SERVICES
+
+    pushes = async_mock_service(hass, "notify", "mobile_app_fold")
+    host, port = real_addon.base.removeprefix("http://").split(":")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=DOMAIN,
+        data={CONF_HOST: host, CONF_PORT: int(port), CONF_TOKEN: real_addon.token},
+        options={CONF_NOTIFY_SERVICES: ["mobile_app_fold"]},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    entry.runtime_data.coordinator._debounced_refresh.cooldown = 0.1
+
+    def state(entity_id: str) -> str | None:
+        current = hass.states.get(entity_id)
+        return current.state if current else None
+
+    async def call(method: str, path: str, body: Any = None) -> Any:
+        return await hass.async_add_executor_job(real_addon.call, method, path, body)
+
+    assert state("sensor.payday_budget_loans_given") == "0.00"
+    today = dt.datetime.now(dt.UTC).date()
+    await call(
+        "POST",
+        "loans",
+        {
+            "direction": "given",
+            "name": "Ivo",
+            "amount_minor": 30000,
+            "start_date": (today - dt.timedelta(days=20)).isoformat(),
+            "repayment": "one_time",
+            "due_date": today.isoformat(),
+        },
+    )
+    await call("POST", "holdings", {"kind": "saving", "name": "Fund", "amount_minor": 123456})
+    await call("POST", "holdings", {"kind": "investing", "name": "ETF", "amount_minor": 5000})
+    await _wait_for(
+        hass,
+        lambda: (
+            state("sensor.payday_budget_loan_payments_due") == "1"
+            and state("sensor.payday_budget_investing_total") == "50.00"
+        ),
+        timeout=15,
+    )
+    assert state("sensor.payday_budget_loans_given") == "300.00"
+    assert state("sensor.payday_budget_savings_total") == "1234.56"
+    assert state("sensor.payday_budget_investing_total") == "50.00"
+
+    payment = hass.states.get("sensor.payday_budget_loan_payments_due").attributes["payments"][0]
+    assert (payment["loan"], payment["direction"], payment["amount"]) == ("Ivo", "given", "300.00")
+    notification = f"payday_budget_loan_payment_{payment['id']}"
+    await _wait_for(hass, lambda: len(pushes) == 1)
+    assert notification in _async_get_or_create_notifications(hass)
+    listed = await call("GET", "loans/payments?status=open")
+    assert listed["items"][0]["notified_at"] is not None  # marked, so never pushed again
+
+    await call(
+        "POST",
+        f"loans/payments/{payment['id']}/record",
+        {"amount_minor": 30000, "date": today.isoformat()},
+    )
+    await _wait_for(
+        hass, lambda: state("sensor.payday_budget_loan_payments_due") == "0", timeout=15
+    )
+    await _wait_for(hass, lambda: notification not in _async_get_or_create_notifications(hass))
+    assert state("sensor.payday_budget_loans_given") == "0.00"
+    assert len(pushes) == 1
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
 async def test_end_to_end_forecast(
     hass: HomeAssistant, real_addon: RealAddon, hass_ws_client: WebSocketGenerator
 ) -> None:

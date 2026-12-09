@@ -14,7 +14,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import PaydayBudgetConfigEntry, PaydayBudgetCoordinator
 from .entity import BudgetEntity, PaydayBudgetEntity, track_budget_entities
-from .helpers import reminder_item, transaction_item
+from .helpers import holding_item, loan_item, loan_payment_item, reminder_item, transaction_item
 from .money import to_decimal, to_str, with_decimal_strings
 
 PARALLEL_UPDATES = 0
@@ -40,6 +40,11 @@ async def async_setup_entry(
             CategoriesSensor(coordinator),
             BudgetsSensor(coordinator),
             RemindersSensor(coordinator),
+            LoansSensor(coordinator, "taken"),  # v1.5
+            LoansSensor(coordinator, "given"),
+            LoanPaymentsDueSensor(coordinator),
+            HoldingsTotalSensor(coordinator, "saving"),
+            HoldingsTotalSensor(coordinator, "investing"),
             ProjectedBalanceSensor(coordinator),
             SafePerDaySensor(coordinator),
             ExpectedPaydaySensor(coordinator),
@@ -259,6 +264,80 @@ class RemindersSensor(PaydayBudgetEntity, SensorEntity):
         data = self.coordinator.data
         return {
             "reminders": [reminder_item(o, data.currency, data.minor_unit) for o in data.reminders]
+        }
+
+
+class LoansSensor(MoneySensor):
+    """v1.5 §3.4. State: what is left to repay (taken: you owe; given: owed to you)."""
+
+    _unrecorded_attributes = frozenset({"loans"})
+
+    def __init__(self, coordinator: PaydayBudgetCoordinator, direction: str) -> None:
+        self._direction = direction
+        self._attr_translation_key = f"loans_{direction}"
+        super().__init__(coordinator, f"loans_{direction}")
+
+    def _loans(self) -> list[dict[str, Any]]:
+        return [x for x in self.coordinator.data.loans if x["direction"] == self._direction]
+
+    @property
+    def native_value(self) -> Decimal:
+        total = sum(int(x["remaining_minor"]) for x in self._loans())
+        return to_decimal(total, self.coordinator.data.minor_unit)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data
+        return {"loans": [loan_item(x, data.currency, data.minor_unit) for x in self._loans()]}
+
+
+class LoanPaymentsDueSensor(PaydayBudgetEntity, SensorEntity):
+    """v1.5 §3.4. State: open due loan payments, both directions; `payments` lists them."""
+
+    _attr_translation_key = "loan_payments_due"
+    _unrecorded_attributes = frozenset({"payments"})
+
+    def __init__(self, coordinator: PaydayBudgetCoordinator) -> None:
+        super().__init__(coordinator, "loan_payments_due")
+
+    @property
+    def native_value(self) -> int:
+        return len(self.coordinator.data.loan_payments)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data
+        return {
+            "payments": [
+                loan_payment_item(p, data.currency, data.minor_unit) for p in data.loan_payments
+            ]
+        }
+
+
+class HoldingsTotalSensor(MoneySensor):
+    """v1.5 §4.3. State: the total of the saving (or investing) entries; `entries` lists them."""
+
+    _unrecorded_attributes = frozenset({"entries"})
+
+    def __init__(self, coordinator: PaydayBudgetCoordinator, kind: str) -> None:
+        self._kind = kind
+        self._attr_translation_key = f"{'savings' if kind == 'saving' else 'investing'}_total"
+        super().__init__(coordinator, self._attr_translation_key)
+
+    @property
+    def native_value(self) -> Decimal:
+        total = int(self.coordinator.data.holdings["totals"][f"{self._kind}_minor"])
+        return to_decimal(total, self.coordinator.data.minor_unit)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        data = self.coordinator.data
+        return {
+            "entries": [
+                holding_item(e, data.currency, data.minor_unit)
+                for e in data.holdings["items"]
+                if e["kind"] == self._kind
+            ]
         }
 
 

@@ -1,4 +1,4 @@
-"""Reminder notifications (v1.2 §4.4, RM7).
+"""Reminder and loan payment notifications (v1.2 §4.4, RM7; v1.5 P3).
 
 Every open occurrence has a persistent notification while it is open (HA does not keep
 them across restarts, so they are shown again then). Each occurrence is pushed once, through
@@ -29,12 +29,18 @@ def notification_id(occurrence_id: int) -> str:
     return f"payday_budget_reminder_{occurrence_id}"
 
 
+def loan_notification_id(payment_id: int) -> str:
+    return f"payday_budget_loan_payment_{payment_id}"
+
+
 class ReminderNotifier:
+    """Reminders (RM7) and due loan payments (v1.5 P3) share one notifier."""
+
     def __init__(self, hass: HomeAssistant, entry: PaydayBudgetConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
-        self._shown: set[int] = set()
-        self._pushed: set[int] = set()  # pushed this run, in case marking notified failed
+        self._shown: set[str] = set()  # persistent notification ids on screen
+        self._pushed: set[str] = set()  # pushed this run, in case marking notified failed
         self._lock = asyncio.Lock()
 
     @callback
@@ -48,43 +54,61 @@ class ReminderNotifier:
         slug = self.entry.data.get(CONF_SLUG)
         return f"/app/{slug}" if slug else None
 
-    def _text(self, occurrence: dict[str, Any]) -> tuple[str, str]:
+    def _money(self, amount: int | None) -> str | None:
         data = self.entry.runtime_data.coordinator.data
-        amount = occurrence["prefill"]["amount_minor"]
-        detail = (
-            f"{to_str(amount, data.minor_unit)} {data.currency}"
-            if amount is not None
-            else "Enter the amount"
-        )
+        return None if amount is None else f"{to_str(amount, data.minor_unit)} {data.currency}"
+
+    def _text(self, occurrence: dict[str, Any]) -> tuple[str, str]:
+        detail = self._money(occurrence["prefill"]["amount_minor"]) or "Enter the amount"
         return f"{NAME}: {occurrence['name']}", f"Due {occurrence['due_date']}. {detail}."
+
+    def _loan_text(self, payment: dict[str, Any]) -> tuple[str, str]:
+        amount = self._money((payment["prefill"] or {}).get("amount_minor"))
+        detail = amount or "Enter the amount"
+        if payment["direction"] == "given":
+            detail = f"Expecting {amount}" if amount else "Enter the amount"
+        return f"{NAME}: {payment['loan_name']}", f"Due {payment['due_date']}. {detail}."
 
     async def async_process(self) -> None:
         async with self._lock:
             runtime = self.entry.runtime_data
-            occurrences = {o["id"]: o for o in runtime.coordinator.data.reminders}
-            for closed in self._shown - occurrences.keys():
-                persistent_notification.async_dismiss(self.hass, notification_id(closed))
-            self._shown &= occurrences.keys()
-            link = self._link()
-            for occurrence_id, occurrence in occurrences.items():
+            data = runtime.coordinator.data
+            # (notification id, title, message, notified_at, "notified" path)
+            wanted: dict[str, tuple[str, str, str | None, str]] = {}
+            for occurrence in data.reminders:
                 title, message = self._text(occurrence)
-                if occurrence_id not in self._shown:
+                wanted[notification_id(occurrence["id"])] = (
+                    title,
+                    message,
+                    occurrence["notified_at"],
+                    f"reminders/occurrences/{occurrence['id']}/notified",
+                )
+            for payment in data.loan_payments:
+                title, message = self._loan_text(payment)
+                wanted[loan_notification_id(payment["id"])] = (
+                    title,
+                    message,
+                    payment["notified_at"],
+                    f"loans/payments/{payment['id']}/notified",
+                )
+            for closed in self._shown - wanted.keys():
+                persistent_notification.async_dismiss(self.hass, closed)
+            self._shown &= wanted.keys()
+            link = self._link()
+            for key, (title, message, notified_at, path) in wanted.items():
+                if key not in self._shown:
                     body = f"{message}\n\n[Open {NAME}]({link})" if link else message
                     persistent_notification.async_create(
-                        self.hass, body, title=title, notification_id=notification_id(occurrence_id)
+                        self.hass, body, title=title, notification_id=key
                     )
-                    self._shown.add(occurrence_id)
-                if occurrence["notified_at"] is None and occurrence_id not in self._pushed:
+                    self._shown.add(key)
+                if notified_at is None and key not in self._pushed:
                     await self._push(title, message, link)
-                    self._pushed.add(occurrence_id)
+                    self._pushed.add(key)
                     try:
-                        await runtime.client.request(
-                            "POST", f"reminders/occurrences/{occurrence_id}/notified", json={}
-                        )
+                        await runtime.client.request("POST", path, json={})
                     except PaydayBudgetError as err:
-                        _LOGGER.warning(
-                            "Could not mark reminder %s notified: %s", occurrence_id, err
-                        )
+                        _LOGGER.warning("Could not mark %s notified: %s", path, err)
 
     async def _push(self, title: str, message: str, link: str | None) -> None:
         data: dict[str, Any] = {"title": title, "message": message}
@@ -101,6 +125,6 @@ class ReminderNotifier:
 
     @callback
     def dismiss_all(self) -> None:
-        for occurrence_id in self._shown:
-            persistent_notification.async_dismiss(self.hass, notification_id(occurrence_id))
+        for key in self._shown:
+            persistent_notification.async_dismiss(self.hass, key)
         self._shown.clear()

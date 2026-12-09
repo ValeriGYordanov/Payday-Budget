@@ -102,6 +102,21 @@
       "reminders": {
         "name": "Reminders"
       },
+      "loans_taken": {
+        "name": "Loans taken"
+      },
+      "loans_given": {
+        "name": "Loans given"
+      },
+      "loan_payments_due": {
+        "name": "Loan payments due"
+      },
+      "savings_total": {
+        "name": "Savings total"
+      },
+      "investing_total": {
+        "name": "Investing total"
+      },
       "projected_balance": {
         "name": "Projected balance"
       },
