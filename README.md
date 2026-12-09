@@ -58,6 +58,16 @@ token from **Budget → Settings → Integration token**.
   on the due date they ask you to record the transaction (e.g. an electricity
   bill whose amount changes) or to ignore it. They show as a banner in the app,
   a Home Assistant notification and, optionally, a push to your phone.
+- **Loans**: money you owe (taken) and money you lent (given), each repaid
+  monthly (with an end date) or in one payment on a due date. Payments become
+  due on the loan's start day each month and show as a banner, a Home Assistant
+  notification and, optionally, a push. Paying a taken loan's payment records an
+  expense in the budget you chose; the loan amount itself is never income or an
+  expense. A given loan is tracked on its own: what you receive back only
+  reduces what is owed. Payments of taken loans count in the forecast.
+- **Investing and Saving**: a plain list of what you have saved or invested, a
+  name and an amount that you change by hand. It never affects your budgets,
+  balance or forecast.
 - **Backup**: Settings → Backup exports everything to a zip, and restores it
   (also from the setup wizard on a new install). Restoring replaces all data.
 - **Forecast** for the current period: the next payday is expected on the same
@@ -88,6 +98,9 @@ All on one device, **Payday Budget**.
 | `sensor.payday_budget_categories` | Active categories; attribute `categories` with all of them, archived ones included |
 | `sensor.payday_budget_budgets` | Active budgets; attribute `budgets` with all of them (incl. `direction`), archived ones included |
 | `sensor.payday_budget_reminders` | Due reminders; attribute `reminders` (`id`, `name`, `due_date`, `amount` or null…) |
+| `sensor.payday_budget_loans_taken` / `_loans_given` | What you still owe / what is still owed to you; attribute `loans` |
+| `sensor.payday_budget_loan_payments_due` | Due loan payments, both directions; attribute `payments` (`id`, `loan`, `direction`, `due_date`, `amount` or null…) |
+| `sensor.payday_budget_savings_total` / `_investing_total` | Totals of your saving and investing entries; attribute `entries` |
 | `sensor.payday_budget_projected_balance` | Projected balance at the next payday; attributes `projected_income`, `projected_expenses`, `overdue` |
 | `sensor.payday_budget_safe_per_day` | Safe to spend per day until the next payday |
 | `sensor.payday_budget_expected_payday` | Expected next payday (date); attributes `days_left`, `overdue` |

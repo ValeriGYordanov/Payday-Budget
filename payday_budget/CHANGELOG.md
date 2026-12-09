@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.0
+
+- Loans: track money you owe and money you lent, repaid monthly or in one
+  payment. Due payments show in the reminder banner and as Home Assistant
+  notifications. Paying a taken loan's payment records an expense; taken-loan
+  payments count in the forecast. New page **Loans**.
+- Investing and Saving: a plain list of what you have saved or invested. New
+  page **Investing and Saving**.
+- New sensors: `loans_taken`, `loans_given`, `loan_payments_due`,
+  `savings_total` and `investing_total`.
+- Backups use a new format and include loans and savings; older backups still
+  restore.
+
 ## 1.4.0
 
 - Carry-over: a period's remaining or overspent balance moves into the next

@@ -65,7 +65,37 @@ line runs to that day. Until then it counts what is known — recurring transact
 amount, or the last one you recorded) — plus your usual flexible spending
 from the last 3 periods. You see the projected balance, how much is safe to
 spend per day after what savings still need, a marker on each budget bar, and
-everything coming up before payday. Nothing is stored; it updates as you go.
+everything coming up before payday, including payments of taken loans. Nothing is stored; it updates as you go.
+
+## Loans
+
+**Loans** has two groups: **taken** (money you owe) and **given** (money you
+lent). A loan has a start date and is repaid either **monthly** (a payment and
+an end date) or in **one payment** on a due date. Fill in **Already repaid** if
+you started before using the app.
+
+Monthly payments fall due on the start day of each month, beginning one month
+after the start date, until the end date (short months use their last day). A
+due payment shows as a banner on every page and as a Home Assistant
+notification, and stays until you act on it. A new loan only opens its latest
+due date.
+
+- **Taken loan**: **Paid** records an expense in the budget and category you
+  chose for the loan (amount and date can be changed). The loan amount itself is
+  not income and not an expense. Payments due before your next payday count in
+  the forecast.
+- **Given loan**: **Received** only reduces what is owed to you. No income and
+  no transaction. Given loans are not in the forecast.
+- **Skip** closes a payment without recording anything. **Add payment** records
+  an extra payment at any time.
+- A loan finishes by itself when nothing is left; edit it to reopen it.
+  Deleting a loan deletes its payments, but not the expenses already recorded.
+
+## Investing and Saving
+
+A plain list of what you have saved or invested: a name, an amount, a type
+(saving or investing) and an optional note. Change the amount whenever it
+changes. It is not part of your budgets, balance or forecast.
 
 ## Backup and restore
 
